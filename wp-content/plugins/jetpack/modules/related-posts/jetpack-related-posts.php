@@ -1,14 +1,34 @@
-<?php
+<?php //phpcs:ignore WordPress.Files.FileName.InvalidClassFileName
+/**
+ * The Jetpack_RelatedPosts class.
+ *
+ * @package automattic/jetpack
+ */
 
 use Automattic\Jetpack\Assets;
 use Automattic\Jetpack\Blocks;
+use Automattic\Jetpack\Status\Request;
 use Automattic\Jetpack\Sync\Settings;
 
+/**
+ * The Jetpack_RelatedPosts class.
+ */
 class Jetpack_RelatedPosts {
-	const VERSION   = '20211209';
+	const VERSION   = '20240116';
 	const SHORTCODE = 'jetpack-related-posts';
 
-	private static $instance     = null;
+	/**
+	 * Instance of the class.
+	 *
+	 * @var Jetpack_RelatedPosts
+	 */
+	private static $instance = null;
+
+	/**
+	 * Instance of the raw class (?).
+	 *
+	 * @var Jetpack_RelatedPosts
+	 */
 	private static $instance_raw = null;
 
 	/**
@@ -18,7 +38,7 @@ class Jetpack_RelatedPosts {
 	 */
 	public static function init() {
 		if ( ! self::$instance ) {
-			if ( class_exists('WPCOM_RelatedPosts') && method_exists( 'WPCOM_RelatedPosts', 'init' ) ) {
+			if ( class_exists( 'WPCOM_RelatedPosts' ) && method_exists( 'WPCOM_RelatedPosts', 'init' ) ) {
 				self::$instance = WPCOM_RelatedPosts::init();
 			} else {
 				self::$instance = new Jetpack_RelatedPosts();
@@ -35,7 +55,7 @@ class Jetpack_RelatedPosts {
 	 */
 	public static function init_raw() {
 		if ( ! self::$instance_raw ) {
-			if ( class_exists('WPCOM_RelatedPosts') && method_exists( 'WPCOM_RelatedPosts', 'init_raw' ) ) {
+			if ( class_exists( 'WPCOM_RelatedPosts' ) && method_exists( 'WPCOM_RelatedPosts', 'init_raw' ) ) {
 				self::$instance_raw = WPCOM_RelatedPosts::init_raw();
 			} else {
 				self::$instance_raw = new Jetpack_RelatedPosts_Raw();
@@ -45,57 +65,72 @@ class Jetpack_RelatedPosts {
 		return self::$instance_raw;
 	}
 
-	protected $_options;
-	protected $_allow_feature_toggle;
-	protected $_blog_charset;
-	protected $_convert_charset;
-	protected $_previous_post_id;
-	protected $_found_shortcode = false;
+	/**
+	 * Options.
+	 *
+	 * @var array $options
+	 */
+	protected $options;
+
+	/**
+	 * Allow feature toggle variable.
+	 *
+	 * @var bool
+	 */
+	protected $allow_feature_toggle;
+
+	/**
+	 * Blog character set.
+	 *
+	 * @var mixed
+	 */
+	protected $blog_charset;
+
+	/**
+	 * Convert character set.
+	 *
+	 * @var bool
+	 */
+	protected $convert_charset;
+
+	/**
+	 * Previous Post ID
+	 *
+	 * @var int
+	 */
+	protected $previous_post_id;
+
+	/**
+	 * Shortcode usage.
+	 *
+	 * @var bool
+	 */
+	protected $found_shortcode = false;
 
 	/**
 	 * Constructor for Jetpack_RelatedPosts.
 	 *
 	 * @uses get_option, add_action, apply_filters
-	 *
-	 * @return null
 	 */
 	public function __construct() {
-		$this->_blog_charset = get_option( 'blog_charset' );
-		$this->_convert_charset = ( function_exists( 'iconv' ) && ! preg_match( '/^utf\-?8$/i', $this->_blog_charset ) );
-
+		$this->blog_charset    = get_option( 'blog_charset' );
+		$this->convert_charset = ( function_exists( 'iconv' ) && ! preg_match( '/^utf\-?8$/i', $this->blog_charset ) );
 		add_action( 'admin_init', array( $this, 'action_admin_init' ) );
 		add_action( 'wp', array( $this, 'action_frontend_init' ) );
 
 		if ( ! class_exists( 'Jetpack_Media_Summary' ) ) {
-			jetpack_require_lib( 'class.media-summary' );
+			require_once JETPACK__PLUGIN_DIR . '_inc/lib/class.media-summary.php';
 		}
 
 		// Add Related Posts to the REST API Post response.
 		add_action( 'rest_api_init', array( $this, 'rest_register_related_posts' ) );
-
-		Blocks::jetpack_register_block(
-			'jetpack/related-posts',
-			array(
-				'render_callback' => array( $this, 'render_block' ),
-				'supports'        => array(
-					'color'      => array(
-						'gradients' => true,
-						'link'      => true,
-					),
-					'spacing'    => array(
-						'margin'  => true,
-						'padding' => true,
-					),
-					'typography' => array(
-						'fontSize'   => true,
-						'lineHeight' => true,
-					),
-					'align'      => array( 'wide', 'full' ),
-				),
-			)
-		);
 	}
 
+	/**
+	 * Get the blog ID.
+	 *
+	 * @return mixed current blog id.
+	 */
 	protected function get_blog_id() {
 		return Jetpack_Options::get_option( 'id' );
 	}
@@ -111,18 +146,17 @@ class Jetpack_RelatedPosts {
 	 *
 	 * @action admin_init
 	 * @uses add_settings_field, __, register_setting, add_action
-	 * @return null
 	 */
 	public function action_admin_init() {
 
-		// Add the setting field [jetpack_relatedposts] and place it in Settings > Reading
+		// Add the setting field [jetpack_relatedposts] and place it in Settings > Reading.
 		add_settings_field( 'jetpack_relatedposts', '<span id="jetpack_relatedposts">' . __( 'Related posts', 'jetpack' ) . '</span>', array( $this, 'print_setting_html' ), 'reading' );
 		register_setting( 'reading', 'jetpack_relatedposts', array( $this, 'parse_options' ) );
-		add_action('admin_head', array( $this, 'print_setting_head' ) );
+		add_action( 'admin_head', array( $this, 'print_setting_head' ) );
 
-		if( 'options-reading.php' == $GLOBALS['pagenow'] ) {
-			// Enqueue style for live preview on the reading settings page
-			$this->_enqueue_assets( false, true );
+		if ( 'options-reading.php' === $GLOBALS['pagenow'] ) {
+			// Enqueue style for live preview on the reading settings page.
+			$this->enqueue_assets( false, true );
 		}
 	}
 
@@ -132,27 +166,26 @@ class Jetpack_RelatedPosts {
 	 * @global $_GET
 	 * @action wp
 	 * @uses add_shortcode, get_the_ID
-	 * @returns null
 	 */
 	public function action_frontend_init() {
-		// Add a shortcode handler that outputs nothing, this gets overridden later if we can display related content
+		// Add a shortcode handler that outputs nothing, this gets overridden later if we can display related content.
 		add_shortcode( self::SHORTCODE, array( $this, 'get_client_rendered_html_unsupported' ) );
 
-		if ( ! $this->_enabled_for_request() )
+		if ( ! $this->enabled_for_request() ) {
 			return;
-
-		if ( isset( $_GET['relatedposts'] ) ) {
-			$excludes = $this->parse_numeric_get_arg( 'relatedposts_exclude' );
-			$this->_action_frontend_init_ajax( $excludes );
-		} else {
-			if ( isset( $_GET['relatedposts_hit'], $_GET['relatedposts_origin'], $_GET['relatedposts_position'] ) ) {
-				$this->_log_click( $_GET['relatedposts_origin'], get_the_ID(), $_GET['relatedposts_position'] );
-				$this->_previous_post_id = (int) $_GET['relatedposts_origin'];
-			}
-
-			$this->_action_frontend_init_page();
 		}
 
+		if ( isset( $_GET['relatedposts'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading and checking if we need to generate a list of excuded posts, does not update anything on the site.
+			$excludes = $this->parse_numeric_get_arg( 'relatedposts_exclude' );
+			$this->action_frontend_init_ajax( $excludes );
+		} else {
+			if ( isset( $_GET['relatedposts_hit'] ) && isset( $_GET['relatedposts_origin'] ) && isset( $_GET['relatedposts_position'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- checking if fields are set to setup tracking, nothing is changing on the site.
+				$this->previous_post_id = (int) $_GET['relatedposts_origin']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- fetching a previous post ID for tracking, nothing is changing on the site.
+				$this->log_click( $this->previous_post_id, get_the_ID(), sanitize_text_field( wp_unslash( $_GET['relatedposts_position'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- logging the click for tracking, nothing is changing on the site.
+			}
+
+			$this->action_frontend_init_page();
+		}
 	}
 
 	/**
@@ -165,7 +198,7 @@ class Jetpack_RelatedPosts {
 	public function get_headline() {
 		$options = $this->get_options();
 
-		if ( $options['show_headline'] ) {
+		if ( ! empty( $options['show_headline'] ) ) {
 			$headline = sprintf(
 				/** This filter is already documented in modules/sharedaddy/sharing-service.php */
 				apply_filters( 'jetpack_sharing_headline_html', '<h3 class="jp-relatedposts-headline"><em>%s</em></h3>', esc_html( $options['headline'] ), 'related-posts' ),
@@ -186,14 +219,22 @@ class Jetpack_RelatedPosts {
 	 *
 	 * @param string $content Post content.
 	 *
-	 * @returns string
+	 * @return string
 	 */
 	public function filter_add_target_to_dom( $content ) {
+		// Do not output related posts for ActivityPub requests.
+		if (
+			function_exists( '\Activitypub\is_activitypub_request' )
+			&& \Activitypub\is_activitypub_request()
+		) {
+			return $content;
+		}
+
 		if ( has_block( 'jetpack/related-posts' ) || Blocks::is_fse_theme() ) {
 			return $content;
 		}
 
-		if ( ! $this->_found_shortcode && ! doing_filter( 'get_the_excerpt' ) ) {
+		if ( ! $this->found_shortcode && ! doing_filter( 'get_the_excerpt' ) ) {
 			if ( class_exists( 'Jetpack_AMP_Support' ) && Jetpack_AMP_Support::is_amp_request() ) {
 				$content .= "\n" . $this->get_server_rendered_html();
 			} else {
@@ -220,21 +261,22 @@ class Jetpack_RelatedPosts {
 			'postsToShow'       => isset( $rp_settings['size'] ) ? $rp_settings['size'] : 3,
 			/** This filter is already documented in modules/related-posts/jetpack-related-posts.php */
 			'headline'          => apply_filters( 'jetpack_relatedposts_filter_headline', $this->get_headline() ),
+			'isServerRendered'  => true,
 		);
 
-		return $this->render_block( $block_rp_settings );
+		return $this->render_block( $block_rp_settings, '' );
 	}
 
 	/**
 	 * Looks for our shortcode on the unfiltered content, this has to execute early.
 	 *
 	 * @filter the_content
-	 * @param string $content
+	 * @param string $content - content of the post.
 	 * @uses has_shortcode
-	 * @returns string
+	 * @return string $content
 	 */
 	public function test_for_shortcode( $content ) {
-		$this->_found_shortcode = has_shortcode( $content, self::SHORTCODE );
+		$this->found_shortcode = has_shortcode( $content, self::SHORTCODE );
 
 		return $content;
 	}
@@ -243,7 +285,7 @@ class Jetpack_RelatedPosts {
 	 * Returns the HTML for the related posts section.
 	 *
 	 * @uses esc_html__, apply_filters
-	 * @returns string
+	 * @return string
 	 */
 	public function get_client_rendered_html() {
 		if ( Settings::is_syncing() ) {
@@ -261,10 +303,10 @@ class Jetpack_RelatedPosts {
 		 */
 		$headline = apply_filters( 'jetpack_relatedposts_filter_headline', $this->get_headline() );
 
-		if ( $this->_previous_post_id ) {
-			$exclude = "data-exclude='{$this->_previous_post_id}'";
+		if ( $this->previous_post_id ) {
+			$exclude = "data-exclude='{$this->previous_post_id}'";
 		} else {
-			$exclude = "";
+			$exclude = '';
 		}
 
 		return <<<EOT
@@ -277,7 +319,7 @@ EOT;
 	/**
 	 * Returns the HTML for the related posts section if it's running in the loop or other instances where we don't support related posts.
 	 *
-	 * @returns string
+	 * @return string
 	 */
 	public function get_client_rendered_html_unsupported() {
 		if ( Settings::is_syncing() ) {
@@ -295,93 +337,135 @@ EOT;
 	/**
 	 * Echoes out items for the Gutenberg block
 	 *
-	 * @param array $related_post The post oject.
+	 * @param array $related_post The post object.
 	 * @param array $block_attributes The block attributes.
 	 */
 	public function render_block_item( $related_post, $block_attributes ) {
 		$instance_id = 'related-posts-item-' . uniqid();
 		$label_id    = $instance_id . '-label';
+		$title       = $related_post['title'];
+		$url         = $related_post['url'];
+		$rel         = $related_post['rel'];
+		$img         = '';
+		$list        = '';
 
 		$item_markup = sprintf(
-			'<ul id="%1$s" aria-labelledby="%2$s" class="jp-related-posts-i2__post" role="menuitem">',
-			esc_attr( $instance_id ),
-			esc_attr( $label_id )
+			'<li id="%1$s" class="jp-related-posts-i2__post">',
+			esc_attr( $instance_id )
 		);
 
-		$item_markup .= sprintf(
-			'<li class="jp-related-posts-i2__post-link"><a id="%1$s" href="%2$s" %4$s>%3$s</a></li>',
-			esc_attr( $label_id ),
-			esc_url( $related_post['url'] ),
-			esc_attr( $related_post['title'] ),
-			( ! empty( $related_post['rel'] ) ? 'rel="' . esc_attr( $related_post['rel'] ) . '"' : '' )
-		);
-
+		// Thumbnail
 		if ( ! empty( $block_attributes['show_thumbnails'] ) && ! empty( $related_post['img']['src'] ) ) {
-			$img_link = sprintf(
-				'<li class="jp-related-posts-i2__post-img-link"><a href="%1$s" %2$s><img src="%3$s" width="%4$s" height="%5$s" alt="%6$s" loading="lazy" /></a></li>',
-				esc_url( $related_post['url'] ),
-				( ! empty( $related_post['rel'] ) ? 'rel="' . esc_attr( $related_post['rel'] ) . '"' : '' ),
+			$img = sprintf(
+				'<img loading="lazy" class="jp-related-posts-i2__post-img" src="%1$s" alt="%2$s" %3$s/>',
 				esc_url( $related_post['img']['src'] ),
-				esc_attr( $related_post['img']['width'] ),
-				esc_attr( $related_post['img']['height'] ),
-				esc_attr( $related_post['img']['alt_text'] )
+				esc_attr( $related_post['img']['alt_text'] ),
+				( ! empty( $related_post['img']['srcset'] ) ? 'srcset="' . esc_attr( $related_post['img']['srcset'] ) . '"' : '' )
 			);
-
-			$item_markup .= $img_link;
 		}
 
+		// Link
+		$item_markup .= sprintf(
+			'<a id="%1$s" href="%2$s" class="jp-related-posts-i2__post-link" %3$s>%4$s%5$s</a>',
+			esc_attr( $label_id ),
+			esc_url( $url ),
+			( ! empty( $rel ) ? 'rel="' . esc_attr( $rel ) . '"' : '' ),
+			esc_html( $title ),
+			$img
+		);
+
+		// Date
 		if ( $block_attributes['show_date'] ) {
-			$date_tag = sprintf(
-				'<li class="jp-related-posts-i2__post-date">%1$s</li>',
-				esc_html( $related_post['date'] )
-			);
-
-			$item_markup .= $date_tag;
+			$list .= '<dt>' . __( 'Date', 'jetpack' ) . '</dt>';
+			$list .= '<dd class="jp-related-posts-i2__post-date">';
+			$list .= esc_html( $related_post['date'] );
+			$list .= '</dd>';
 		}
 
-		if ( ( $block_attributes['show_context'] ) && ! empty( $related_post['context'] ) ) {
-			$context_tag = sprintf(
-				'<li class="jp-related-posts-i2__post-context">%1$s</li>',
-				esc_html( $related_post['context'] )
-			);
-
-			$item_markup .= $context_tag;
+		// Author
+		if ( $block_attributes['show_author'] ) {
+			$list .= '<dt>' . __( 'Author', 'jetpack' ) . '</dt>';
+			$list .= '<dd class="jp-related-posts-i2__post-author">';
+			$list .= esc_html( $related_post['author'] );
+			$list .= '</dd>';
 		}
 
-		$item_markup .= '</ul>';
+		// Context
+		if ( ( $block_attributes['show_context'] ) && ! empty( $related_post['block_context'] ) ) {
+			// translators: this is followed by the reason why the item is related to the current post
+			$list .= '<dt>' . __( 'In relation to', 'jetpack' ) . '</dt>';
+			$list .= '<dd class="jp-related-posts-i2__post-context">';
+
+			// Note: The original 'context' value is not used when rendering the block.
+			// It is still generated and available for the legacy rendering code path though.
+			// See './related-posts.js' for that usage.
+			$block_context = $related_post['block_context'];
+
+			if ( ! empty( $block_context['link'] ) ) {
+				$list .= sprintf(
+					'<a href="%1$s">%2$s</a>',
+					esc_url( $block_context['link'] ),
+					esc_html( $block_context['text'] )
+				);
+			} else {
+				$list .= esc_html( $block_context['text'] );
+			}
+
+			$list .= '</dd>';
+		}
+
+		// Metadata
+		if ( ! empty( $list ) ) {
+			$item_markup .= '<dl class="jp-related-posts-i2__post-defs">' . $list . '</dl>';
+		}
+
+		$item_markup .= '</li>';
 
 		return $item_markup;
 	}
 
 	/**
-	 * Render a related posts row.
+	 * Render the list of related posts.
 	 *
-	 * @param array $posts The posts to render into the row.
+	 * @param array $posts The posts to render into the list.
 	 * @param array $block_attributes Block attributes.
+	 * @return string
 	 */
-	public function render_block_row( $posts, $block_attributes ) {
-		$rows_markup = '';
+	public function render_post_list( $posts, $block_attributes ) {
+		$markup = '';
+
 		foreach ( $posts as $post ) {
-			$rows_markup .= $this->render_block_item( $post, $block_attributes );
+			$markup .= $this->render_block_item( $post, $block_attributes );
 		}
+
 		return sprintf(
-			'<div class="jp-related-posts-i2__row" data-post-count="%1$s">%2$s</div>',
+			// role="list" is required for accessibility as VoiceOver ignores unstyled lists.
+			'<ul class="jp-related-posts-i2__list" role="list" data-post-count="%1$s">%2$s</ul>',
 			count( $posts ),
-			$rows_markup
+			$markup
 		);
 	}
 
 	/**
 	 * Render the related posts markup.
 	 *
-	 * @param array $attributes Block attributes.
+	 * @param array    $attributes Block attributes.
+	 * @param string   $content    String containing the related Posts block content.
+	 * @param WP_Block $block    The block object.
 	 * @return string
 	 */
-	public function render_block( $attributes ) {
-		$post_id          = get_the_ID();
-		$block_attributes = array(
+	public function render_block( $attributes, $content, $block = null ) {
+		if ( ! Request::is_frontend() ) {
+			return $content;
+		}
+
+		$wrapper_attributes = array();
+		$post_id            = get_the_ID();
+		$block_attributes   = array(
 			'headline'        => isset( $attributes['headline'] ) ? $attributes['headline'] : null,
 			'show_thumbnails' => isset( $attributes['displayThumbnails'] ) && $attributes['displayThumbnails'],
+			'show_author'     => isset( $attributes['displayAuthor'] ) ? (bool) $attributes['displayAuthor'] : false,
+			'show_headline'   => isset( $attributes['displayHeadline'] ) ? (bool) $attributes['displayHeadline'] : false,
 			'show_date'       => isset( $attributes['displayDate'] ) ? (bool) $attributes['displayDate'] : true,
 			'show_context'    => isset( $attributes['displayContext'] ) && $attributes['displayContext'],
 			'layout'          => isset( $attributes['postLayout'] ) && 'list' === $attributes['postLayout'] ? $attributes['postLayout'] : 'grid',
@@ -398,41 +482,47 @@ EOT;
 			)
 		);
 
-		$display_lower_row = $block_attributes['size'] > 3;
-
 		if ( empty( $related_posts ) ) {
 			return '';
 		}
 
-		switch ( count( $related_posts ) ) {
-			case 2:
-			case 4:
-			case 5:
-				$top_row_end = 2;
-				break;
+		$list_markup = $this->render_post_list( $related_posts, $block_attributes );
 
-			default:
-				$top_row_end = 3;
-				break;
+		if ( empty( $attributes['isServerRendered'] ) ) {
+			// The get_server_rendered_html() path won't register a block,
+			// so only apply block supports when not server rendered.
+			$wrapper_attributes = \WP_Block_Supports::get_instance()->apply_block_supports();
 		}
 
-		$upper_row_posts = array_slice( $related_posts, 0, $top_row_end );
-		$lower_row_posts = array_slice( $related_posts, $top_row_end );
+		$headline_markup = '';
 
-		$rows_markup = $this->render_block_row( $upper_row_posts, $block_attributes );
-		if ( $display_lower_row ) {
-			$rows_markup .= $this->render_block_row( $lower_row_posts, $block_attributes );
+		if ( isset( $block ) ) {
+			foreach ( $block->inner_blocks as $inner_block ) {
+				if ( 'core/heading' === $inner_block->name && ! empty( wp_strip_all_tags( $inner_block->inner_html ) ) ) {
+					$headline_markup = trim( $inner_block->inner_html );
+					break;
+				}
+			}
 		}
 
-		$wrapper_attributes = \WP_Block_Supports::get_instance()->apply_block_supports();
+		if ( empty( $headline_markup ) && $block_attributes['show_headline'] === true ) {
+			$headline = $block_attributes['headline'];
+			if ( strlen( trim( $headline ) ) !== 0 ) {
+				$headline_markup = sprintf(
+					'<h3 class="jp-relatedposts-headline">%1$s</h3>',
+					esc_html( $headline )
+				);
+			}
+		}
 
 		$display_markup = sprintf(
-			'<nav class="jp-relatedposts-i2%1$s"%2$s data-layout="%3$s">%4$s%5$s</nav>',
+			'<nav class="jp-relatedposts-i2%1$s"%2$s data-layout="%3$s" aria-label="%6$s">%4$s%5$s</nav>',
 			! empty( $wrapper_attributes['class'] ) ? ' ' . esc_attr( $wrapper_attributes['class'] ) : '',
 			! empty( $wrapper_attributes['style'] ) ? ' style="' . esc_attr( $wrapper_attributes['style'] ) . '"' : '',
 			esc_attr( $block_attributes['layout'] ),
-			$block_attributes['headline'],
-			$rows_markup
+			$headline_markup,
+			$list_markup,
+			empty( $headline_markup ) ? esc_attr__( 'Related Posts', 'jetpack' ) : esc_attr( wp_strip_all_tags( $headline_markup ) )
 		);
 
 		/**
@@ -447,7 +537,7 @@ EOT;
 		 * @param array $related_posts Array of related posts.
 		 * @param array $block_attributes Array of Block attributes.
 		 */
-		return apply_filters( 'jetpack_related_posts_display_markup', $display_markup, $post_id, $related_posts, $block_attributes );
+		return (string) apply_filters( 'jetpack_related_posts_display_markup', $display_markup, $post_id, $related_posts, $block_attributes );
 	}
 
 	/**
@@ -469,11 +559,12 @@ EOT;
 	public function parse_numeric_get_arg( $arg ) {
 		$result = array();
 
-		if ( isset( $_GET[ $arg ] ) ) {
-			if ( is_string( $_GET[ $arg ] ) ) {
-				$result = explode( ',', $_GET[ $arg ] );
-			} elseif ( is_array( $_GET[ $arg ] ) ) {
-				$result = array_values( $_GET[ $arg ] );
+		if ( isset( $_GET[ $arg ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- requests are used to generate a list of related posts we want to exclude.
+			if ( is_string( $_GET[ $arg ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$result = explode( ',', sanitize_text_field( wp_unslash( $_GET[ $arg ] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			} elseif ( is_array( $_GET[ $arg ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$args   = array_map( 'sanitize_text_field', wp_unslash( $_GET[ $arg ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$result = array_values( $args );
 			}
 
 			$result = array_unique( array_filter( array_map( 'absint', $result ) ) );
@@ -489,30 +580,35 @@ EOT;
 	 * @return array
 	 */
 	public function get_options() {
-		if ( null === $this->_options ) {
-			$this->_options = Jetpack_Options::get_option( 'relatedposts', array() );
-			if ( ! is_array( $this->_options ) )
-				$this->_options = array();
-			if ( ! isset( $this->_options['enabled'] ) )
-				$this->_options['enabled'] = true;
-			if ( ! isset( $this->_options['show_headline'] ) )
-				$this->_options['show_headline'] = true;
-			if ( ! isset( $this->_options['show_thumbnails'] ) )
-				$this->_options['show_thumbnails'] = false;
-			if ( ! isset( $this->_options['show_date'] ) ) {
-				$this->_options['show_date'] = true;
+		if ( null === $this->options ) {
+			$this->options = Jetpack_Options::get_option( 'relatedposts', array() );
+			if ( ! is_array( $this->options ) ) {
+				$this->options = array();
 			}
-			if ( ! isset( $this->_options['show_context'] ) ) {
-				$this->_options['show_context'] = true;
+			if ( ! isset( $this->options['enabled'] ) ) {
+				$this->options['enabled'] = true;
 			}
-			if ( ! isset( $this->_options['layout'] ) ) {
-				$this->_options['layout'] = 'grid';
+			if ( ! isset( $this->options['show_headline'] ) ) {
+				$this->options['show_headline'] = true;
 			}
-			if ( ! isset( $this->_options['headline'] ) ) {
-				$this->_options['headline'] = esc_html__( 'Related', 'jetpack' );
+			if ( ! isset( $this->options['show_thumbnails'] ) ) {
+				$this->options['show_thumbnails'] = false;
 			}
-			if ( empty( $this->_options['size'] ) || (int)$this->_options['size'] < 1 )
-				$this->_options['size'] = 3;
+			if ( ! isset( $this->options['show_date'] ) ) {
+				$this->options['show_date'] = true;
+			}
+			if ( ! isset( $this->options['show_context'] ) ) {
+				$this->options['show_context'] = true;
+			}
+			if ( ! isset( $this->options['layout'] ) ) {
+				$this->options['layout'] = 'grid';
+			}
+			if ( ! isset( $this->options['headline'] ) ) {
+				$this->options['headline'] = esc_html__( 'Related', 'jetpack' );
+			}
+			if ( empty( $this->options['size'] ) || (int) $this->options['size'] < 1 ) {
+				$this->options['size'] = 3;
+			}
 
 			/**
 			 * Filter Related Posts basic options.
@@ -523,12 +619,17 @@ EOT;
 			 *
 			 * @param array $this->_options Array of basic Related Posts options.
 			 */
-			$this->_options = apply_filters( 'jetpack_relatedposts_filter_options', $this->_options );
+			$this->options = apply_filters( 'jetpack_relatedposts_filter_options', $this->options );
 		}
 
-		return $this->_options;
+		return $this->options;
 	}
 
+	/**
+	 * Gets options.
+	 *
+	 * @param string $option_name - option we want to get.
+	 */
 	public function get_option( $option_name ) {
 		$options = $this->get_options();
 
@@ -542,15 +643,16 @@ EOT;
 	/**
 	 * Parses input and returns normalized options array.
 	 *
-	 * @param array $input
+	 * @param array $input - input we're parsing.
 	 * @uses self::get_options
 	 * @return array
 	 */
 	public function parse_options( $input ) {
 		$current = $this->get_options();
 
-		if ( !is_array( $input ) )
+		if ( ! is_array( $input ) ) {
 			$input = array();
+		}
 
 		if (
 			! isset( $input['enabled'] )
@@ -562,23 +664,23 @@ EOT;
 			$input['enabled'] = '1';
 		}
 
-		if ( '1' == $input['enabled'] ) {
-			$current['enabled'] = true;
-			$current['show_headline'] = ( isset( $input['show_headline'] ) && '1' == $input['show_headline'] );
-			$current['show_thumbnails'] = ( isset( $input['show_thumbnails'] ) && '1' == $input['show_thumbnails'] );
-			$current['show_date'] = ( isset( $input['show_date'] ) && '1' == $input['show_date'] );
-			$current['show_context'] = ( isset( $input['show_context'] ) && '1' == $input['show_context'] );
-			$current['layout'] = isset( $input['layout'] ) && in_array( $input['layout'], array( 'grid', 'list' ), true ) ? $input['layout'] : 'grid';
-			$current['headline'] = isset( $input['headline'] ) ? $input['headline'] : esc_html__( 'Related', 'jetpack' );
+		if ( '1' == $input['enabled'] ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- expecting string, but may return bools.
+			$current['enabled']         = true;
+			$current['show_headline']   = ( isset( $input['show_headline'] ) && '1' == $input['show_headline'] ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+			$current['show_thumbnails'] = ( isset( $input['show_thumbnails'] ) && '1' == $input['show_thumbnails'] ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+			$current['show_date']       = ( isset( $input['show_date'] ) && '1' == $input['show_date'] ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+			$current['show_context']    = ( isset( $input['show_context'] ) && '1' == $input['show_context'] ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+			$current['layout']          = isset( $input['layout'] ) && in_array( $input['layout'], array( 'grid', 'list' ), true ) ? $input['layout'] : 'grid';
+			$current['headline']        = isset( $input['headline'] ) ? $input['headline'] : esc_html__( 'Related', 'jetpack' );
 		} else {
 			$current['enabled'] = false;
 		}
 
-		if ( isset( $input['size'] ) && (int)$input['size'] > 0 )
-			$current['size'] = (int)$input['size'];
-		else
+		if ( isset( $input['size'] ) && (int) $input['size'] > 0 ) {
+			$current['size'] = (int) $input['size'];
+		} else {
 			$current['size'] = null;
-
+		}
 		return $current;
 	}
 
@@ -586,12 +688,11 @@ EOT;
 	 * HTML for admin settings page.
 	 *
 	 * @uses self::get_options, checked, esc_html__
-	 * @returns null
 	 */
 	public function print_setting_html() {
 		$options = $this->get_options();
 
-		$ui_settings_template = <<<EOT
+		$ui_settings_template = <<<'EOT'
 <p class="description">%s</p>
 <ul id="settings-reading-relatedposts-customize">
 	<li>
@@ -612,7 +713,7 @@ EOT;
 	<div id="jp-relatedposts" class="jp-relatedposts"></div>
 </div>
 EOT;
-		$ui_settings = sprintf(
+		$ui_settings          = sprintf(
 			$ui_settings_template,
 			esc_html__( 'The following settings will impact all related posts on your site, except for those you created via the block editor:', 'jetpack' ),
 			checked( $options['show_headline'], true, false ),
@@ -626,17 +727,17 @@ EOT;
 			esc_html__( 'Preview:', 'jetpack' )
 		);
 
-		if ( !$this->_allow_feature_toggle() ) {
-			$template = <<<EOT
+		if ( ! $this->allow_feature_toggle() ) {
+			$template = <<<'EOT'
 <input type="hidden" name="jetpack_relatedposts[enabled]" value="1" />
 %s
 EOT;
 			printf(
-				$template,
-				$ui_settings
+				$template, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				$ui_settings // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- data is escaped when variable is set.
 			);
 		} else {
-			$template = <<<EOT
+			$template = <<<'EOT'
 <ul id="settings-reading-relatedposts">
 	<li>
 		<label><input type="radio" name="jetpack_relatedposts[enabled]" value="0" class="tog" %s /> %s</label>
@@ -648,12 +749,12 @@ EOT;
 </ul>
 EOT;
 			printf(
-				$template,
+				$template, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				checked( $options['enabled'], false, false ),
 				esc_html__( 'Hide related content after posts', 'jetpack' ),
 				checked( $options['enabled'], true, false ),
 				esc_html__( 'Show related content after posts', 'jetpack' ),
-				$ui_settings
+				$ui_settings // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- data is escaped when variable is set.
 			);
 		}
 	}
@@ -662,27 +763,28 @@ EOT;
 	 * Head JS/CSS for admin settings page.
 	 *
 	 * @uses esc_html__
-	 * @returns null
+	 * @return null
 	 */
 	public function print_setting_head() {
 
-		// only dislay the Related Posts JavaScript on the Reading Settings Admin Page
-		$current_screen =  get_current_screen();
+		// only dislay the Related Posts JavaScript on the Reading Settings Admin Page.
+		$current_screen = get_current_screen();
 
-		if ( is_null( $current_screen ) ) {
+		if ( $current_screen === null ) {
 			return;
 		}
 
-		if( 'options-reading' != $current_screen->id )
+		if ( 'options-reading' !== $current_screen->id ) {
 			return;
+		}
 
 		$related_headline = sprintf(
 			'<h3 class="jp-relatedposts-headline"><em>%s</em></h3>',
 			esc_html__( 'Related', 'jetpack' )
 		);
 
-		$href_params = 'class="jp-relatedposts-post-a" href="#jetpack_relatedposts" rel="nofollow" data-origin="0" data-position="0"';
-		$related_with_images = <<<EOT
+		$href_params            = 'class="jp-relatedposts-post-a" href="#jetpack_relatedposts" rel="nofollow" data-origin="0" data-position="0"';
+		$related_with_images    = <<<EOT
 <div class="jp-relatedposts-items jp-relatedposts-items-visual">
 	<div class="jp-relatedposts-post jp-relatedposts-post0 jp-relatedposts-post-thumbs" data-post-id="0" data-post-format="image">
 		<a $href_params>
@@ -716,7 +818,7 @@ EOT;
 	</div>
 </div>
 EOT;
-		$related_with_images = str_replace( "\n", '', $related_with_images );
+		$related_with_images    = str_replace( "\n", '', $related_with_images );
 		$related_without_images = <<<EOT
 <div class="jp-relatedposts-items jp-relatedposts-items-minimal">
 	<p class="jp-relatedposts-post jp-relatedposts-post0" data-post-id="0" data-post-format="image">
@@ -735,12 +837,12 @@ EOT;
 EOT;
 		$related_without_images = str_replace( "\n", '', $related_without_images );
 
-		if ( $this->_allow_feature_toggle() ) {
+		if ( $this->allow_feature_toggle() ) {
 			$extra_css = '#settings-reading-relatedposts-customize { padding-left:2em; margin-top:.5em; }';
 		} else {
 			$extra_css = '';
 		}
-
+		// phpcs:disable WordPress.Security.EscapeOutput.HeredocOutputNotEscaped -- Escaped above where needed.
 		echo <<<EOT
 <style type="text/css">
 	#settings-reading-relatedposts .disabled { opacity:.5; filter:Alpha(opacity=50); }
@@ -810,6 +912,7 @@ EOT;
 	});
 </script>
 EOT;
+		// phpcs:enable WordPress.Security.EscapeOutput.HeredocOutputNotEscaped
 	}
 
 	/**
@@ -828,7 +931,7 @@ EOT;
 		}
 
 		if (
-			! $options['enabled']
+			empty( $options['enabled'] )
 			|| 0 === (int) $post_id
 			|| empty( $options['size'] )
 		) {
@@ -856,7 +959,7 @@ EOT;
 		 */
 		$args = apply_filters( 'jetpack_relatedposts_filter_args', $args, $post_id );
 
-		$filters = $this->_get_es_filters_from_args( $post_id, $args );
+		$filters = $this->get_es_filters_from_args( $post_id, $args );
 		/**
 		 * Filter Elasticsearch options used to calculate Related Posts.
 		 *
@@ -869,7 +972,7 @@ EOT;
 		 */
 		$filters = apply_filters( 'jetpack_relatedposts_filter_filters', $filters, $post_id );
 
-		$results = $this->_get_related_posts( $post_id, $args['size'], $filters );
+		$results = $this->get_related_posts( $post_id, $args['size'], $filters );
 		/**
 		 * Filter the array of related posts matched by Elasticsearch.
 		 *
@@ -892,12 +995,12 @@ EOT;
 	/**
 	 * Creates an array of Elasticsearch filters based on the post_id and args.
 	 *
-	 * @param int $post_id
-	 * @param array $args
+	 * @param int   $post_id - the post ID.
+	 * @param array $args - the arguments.
 	 * @uses apply_filters, get_post_types, get_post_format_strings
 	 * @return array
 	 */
-	protected function _get_es_filters_from_args( $post_id, array $args ) {
+	protected function get_es_filters_from_args( $post_id, array $args ) {
 		$filters = array();
 
 		/**
@@ -912,7 +1015,7 @@ EOT;
 		 */
 		$args['has_terms'] = apply_filters( 'jetpack_relatedposts_filter_has_terms', $args['has_terms'], $post_id );
 		if ( ! empty( $args['has_terms'] ) ) {
-			foreach( (array)$args['has_terms'] as $term ) {
+			foreach ( (array) $args['has_terms'] as $term ) {
 				if ( mb_strlen( $term->taxonomy ) ) {
 					switch ( $term->taxonomy ) {
 						case 'post_tag':
@@ -941,17 +1044,19 @@ EOT;
 		 * @param string $post_id Post ID of the post for which we are retrieving Related Posts.
 		 */
 		$args['post_type'] = apply_filters( 'jetpack_relatedposts_filter_post_type', $args['post_type'], $post_id );
-		$valid_post_types = get_post_types();
+		$valid_post_types  = get_post_types();
 		if ( is_array( $args['post_type'] ) ) {
 			$sanitized_post_types = array();
 			foreach ( $args['post_type'] as $pt ) {
-				if ( in_array( $pt, $valid_post_types ) )
+				if ( in_array( $pt, $valid_post_types, true ) ) {
 					$sanitized_post_types[] = $pt;
+				}
 			}
-			if ( ! empty( $sanitized_post_types ) )
+			if ( ! empty( $sanitized_post_types ) ) {
 				$filters[] = array( 'terms' => array( 'post_type' => $sanitized_post_types ) );
-		} else if ( in_array( $args['post_type'], $valid_post_types ) && 'all' != $args['post_type'] ) {
-			$filters[] = array( 'term' => array( 'post_type' => $args['post_type'] ) );
+			}
+		} elseif ( in_array( $args['post_type'], $valid_post_types, true ) && 'all' !== $args['post_type'] ) {
+				$filters[] = array( 'term' => array( 'post_type' => $args['post_type'] ) );
 		}
 
 		/**
@@ -964,8 +1069,8 @@ EOT;
 		 * @param array $args['post_formats'] Array of Post Formats.
 		 * @param string $post_id Post ID of the post for which we are retrieving Related Posts.
 		 */
-		$args['post_formats'] = apply_filters( 'jetpack_relatedposts_filter_post_formats', $args['post_formats'], $post_id );
-		$valid_post_formats = get_post_format_strings();
+		$args['post_formats']   = apply_filters( 'jetpack_relatedposts_filter_post_formats', $args['post_formats'], $post_id );
+		$valid_post_formats     = get_post_format_strings();
 		$sanitized_post_formats = array();
 		foreach ( $args['post_formats'] as $pf ) {
 			if ( array_key_exists( $pf, $valid_post_formats ) ) {
@@ -989,11 +1094,11 @@ EOT;
 		$args['date_range'] = apply_filters( 'jetpack_relatedposts_filter_date_range', $args['date_range'], $post_id );
 		if ( is_array( $args['date_range'] ) && ! empty( $args['date_range'] ) ) {
 			$args['date_range'] = array_map( 'intval', $args['date_range'] );
-			if ( !empty( $args['date_range']['from'] ) && !empty( $args['date_range']['to'] ) ) {
+			if ( ! empty( $args['date_range']['from'] ) && ! empty( $args['date_range']['to'] ) ) {
 				$filters[] = array(
 					'range' => array(
-						'date_gmt' => $this->_get_coalesced_range( $args['date_range'] ),
-					)
+						'date_gmt' => $this->get_coalesced_range( $args['date_range'] ),
+					),
 				);
 			}
 		}
@@ -1009,12 +1114,13 @@ EOT;
 		 * @param string $post_id Post ID of the post for which we are retrieving Related Posts.
 		 */
 		$args['exclude_post_ids'] = apply_filters( 'jetpack_relatedposts_filter_exclude_post_ids', $args['exclude_post_ids'], $post_id );
-		if ( !empty( $args['exclude_post_ids'] ) && is_array( $args['exclude_post_ids'] ) ) {
+		if ( ! empty( $args['exclude_post_ids'] ) && is_array( $args['exclude_post_ids'] ) ) {
 			$excluded_post_ids = array();
-			foreach ( $args['exclude_post_ids'] as $exclude_post_id) {
-				$exclude_post_id = (int)$exclude_post_id;
-				if ( $exclude_post_id > 0 )
+			foreach ( $args['exclude_post_ids'] as $exclude_post_id ) {
+				$exclude_post_id = (int) $exclude_post_id;
+				if ( $exclude_post_id > 0 ) {
 					$excluded_post_ids[] = $exclude_post_id;
+				}
 			}
 			$filters[] = array( 'not' => array( 'terms' => array( 'post_id' => $excluded_post_ids ) ) );
 		}
@@ -1025,25 +1131,27 @@ EOT;
 	/**
 	 * Takes a range and coalesces it into a month interval bracketed by a time as determined by the blog_id to enhance caching.
 	 *
-	 * @param array $date_range
+	 * @todo Rewrite this function with proper date handling rather than `strtotime()` and `date()`.
+	 *
+	 * @param array $date_range - the date range.
 	 * @return array
 	 */
-	protected function _get_coalesced_range( array $date_range ) {
-		$now = time();
+	protected function get_coalesced_range( array $date_range ) {
+		$now           = time();
 		$coalesce_time = $this->get_blog_id() % 86400;
-		$current_time = $now - strtotime( 'today', $now );
+		$current_time  = $now - strtotime( 'today', $now );
 
-		if ( $current_time < $coalesce_time && '01' == date( 'd', $now ) ) {
-			// Move back 1 period
+		if ( $current_time < $coalesce_time && '01' === date( 'd', $now ) ) { // phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date
+			// Move back 1 period.
 			return array(
-				'from' => date( 'Y-m-01', strtotime( '-1 month', $date_range['from'] ) ) . ' ' . date( 'H:i:s', $coalesce_time ),
-				'to'   => date( 'Y-m-01', $date_range['to'] ) . ' ' . date( 'H:i:s', $coalesce_time ),
+				'from' => date( 'Y-m-01', strtotime( '-1 month', $date_range['from'] ) ) . ' ' . date( 'H:i:s', $coalesce_time ), //phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date
+				'to'   => date( 'Y-m-01', $date_range['to'] ) . ' ' . date( 'H:i:s', $coalesce_time ), //phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date
 			);
 		} else {
-			// Use current period
+			// Use current period.
 			return array(
-				'from' => date( 'Y-m-01', $date_range['from'] ) . ' ' . date( 'H:i:s', $coalesce_time ),
-				'to'   => date( 'Y-m-01', strtotime( '+1 month', $date_range['to'] ) ) . ' ' . date( 'H:i:s', $coalesce_time ),
+				'from' => date( 'Y-m-01', $date_range['from'] ) . ' ' . date( 'H:i:s', $coalesce_time ), //phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date
+				'to'   => date( 'Y-m-01', strtotime( '+1 month', $date_range['to'] ) ) . ' ' . date( 'H:i:s', $coalesce_time ), //phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date
 			);
 		}
 	}
@@ -1052,29 +1160,29 @@ EOT;
 	 * Generate and output ajax response for related posts API call.
 	 * NOTE: Calls exit() to end all further processing after payload has been outputed.
 	 *
-	 * @param array $excludes array of post_ids to exclude
+	 * @param array $excludes array of post_ids to exclude.
 	 * @uses send_nosniff_header, self::get_for_post_id, get_the_ID
-	 * @return null
+	 * @return never
 	 */
-	protected function _action_frontend_init_ajax( array $excludes ) {
+	protected function action_frontend_init_ajax( array $excludes ) {
 		define( 'DOING_AJAX', true );
 
-		header( 'Content-type: application/json; charset=utf-8' ); // JSON can only be UTF-8
+		header( 'Content-type: application/json; charset=utf-8' ); // JSON can only be UTF-8.
 		send_nosniff_header();
 
 		$options = $this->get_options();
 
-		if ( isset( $_GET['jetpackrpcustomize'] ) ) {
+		if ( isset( $_GET['jetpackrpcustomize'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- adds dummy content if we're in the customizer.
 
 			// If we're in the customizer, add dummy content.
-			$date_now = current_time( get_option( 'date_format' ) );
+			$date_now      = current_time( get_option( 'date_format' ) );
 			$related_posts = array(
 				array(
 					'id'       => - 1,
 					'url'      => 'https://jetpackme.files.wordpress.com/2019/03/cat-blog.png',
 					'url_meta' => array(
 						'origin'   => 0,
-						'position' => 0
+						'position' => 0,
 					),
 					'title'    => esc_html__( 'Big iPhone/iPad Update Now Available', 'jetpack' ),
 					'date'     => $date_now,
@@ -1085,16 +1193,16 @@ EOT;
 					'img'      => array(
 						'src'    => 'https://jetpackme.files.wordpress.com/2019/03/cat-blog.png',
 						'width'  => 350,
-						'height' => 200
+						'height' => 200,
 					),
-					'classes'  => array()
+					'classes'  => array(),
 				),
 				array(
 					'id'       => - 1,
 					'url'      => 'https://jetpackme.files.wordpress.com/2019/03/devices.jpg',
 					'url_meta' => array(
 						'origin'   => 0,
-						'position' => 0
+						'position' => 0,
 					),
 					'title'    => esc_html__( 'The WordPress for Android App Gets a Big Facelift', 'jetpack' ),
 					'date'     => $date_now,
@@ -1105,16 +1213,16 @@ EOT;
 					'img'      => array(
 						'src'    => 'https://jetpackme.files.wordpress.com/2019/03/devices.jpg',
 						'width'  => 350,
-						'height' => 200
+						'height' => 200,
 					),
-					'classes'  => array()
+					'classes'  => array(),
 				),
 				array(
 					'id'       => - 1,
 					'url'      => 'https://jetpackme.files.wordpress.com/2019/03/mobile-wedding.jpg',
 					'url_meta' => array(
 						'origin'   => 0,
-						'position' => 0
+						'position' => 0,
 					),
 					'title'    => esc_html__( 'Upgrade Focus, VideoPress for weddings', 'jetpack' ),
 					'date'     => $date_now,
@@ -1125,9 +1233,9 @@ EOT;
 					'img'      => array(
 						'src'    => 'https://jetpackme.files.wordpress.com/2019/03/mobile-wedding.jpg',
 						'width'  => 350,
-						'height' => 200
+						'height' => 200,
 					),
-					'classes'  => array()
+					'classes'  => array(),
 				),
 			);
 
@@ -1145,28 +1253,34 @@ EOT;
 			);
 
 			// Fetch posts with featured image.
-			$with_post_thumbnails = get_posts( array(
-				'posts_per_page'   => $options['size'],
-				'post__not_in'     => $excluded_posts,
-				'post_type'        => $current_post->post_type,
-				'meta_key'         => '_thumbnail_id',
-				'suppress_filters' => false,
-			) );
+			$with_post_thumbnails = get_posts(
+				array(
+					'posts_per_page'   => $options['size'],
+					'post__not_in'     => $excluded_posts,
+					'post_type'        => $current_post->post_type,
+					'meta_key'         => '_thumbnail_id',
+					'suppress_filters' => false,
+				)
+			);
 
 			// If we don't have enough, fetch posts without featured image.
-			if ( 0 < ( $more = $options['size'] - count( $with_post_thumbnails ) ) ) {
-				$no_post_thumbnails = get_posts( array(
-					'posts_per_page'  => $more,
-					'post__not_in'    => $excluded_posts,
-					'post_type'       => $current_post->post_type,
-					'meta_query' => array(
-						array(
-							'key'     => '_thumbnail_id',
-							'compare' => 'NOT EXISTS',
+			$count_post_with_thumbnails = is_countable( $with_post_thumbnails ) ? count( $with_post_thumbnails ) : 0;
+			$more                       = $options['size'] - $count_post_with_thumbnails;
+			if ( 0 < $more ) {
+				$no_post_thumbnails = get_posts(
+					array(
+						'posts_per_page'   => $more,
+						'post__not_in'     => $excluded_posts,
+						'post_type'        => $current_post->post_type,
+						'meta_query'       => array(
+							array(
+								'key'     => '_thumbnail_id',
+								'compare' => 'NOT EXISTS',
+							),
 						),
-					),
-					'suppress_filters' => false,
-				) );
+						'suppress_filters' => false,
+					)
+				);
 			} else {
 				$no_post_thumbnails = array();
 			}
@@ -1174,11 +1288,11 @@ EOT;
 			foreach ( array_merge( $with_post_thumbnails, $no_post_thumbnails ) as $index => $real_post ) {
 				$related_posts[ $index ]['id']      = $real_post->ID;
 				$related_posts[ $index ]['url']     = esc_url( get_permalink( $real_post ) );
-				$related_posts[ $index ]['title']   = $this->_to_utf8( $this->get_title( $real_post->post_title, $real_post->post_content, $real_post->ID ) );
+				$related_posts[ $index ]['title']   = $this->to_utf8( $this->get_title( $real_post->post_title, $real_post->post_content, $real_post->ID ) );
 				$related_posts[ $index ]['date']    = get_the_date( '', $real_post );
-				$related_posts[ $index ]['excerpt'] = html_entity_decode( $this->_to_utf8( $this->_get_excerpt( $real_post->post_excerpt, $real_post->post_content ) ), ENT_QUOTES, 'UTF-8' );
-				$related_posts[ $index ]['img']     = $this->_generate_related_post_image_params( $real_post->ID );
-				$related_posts[ $index ]['context'] = $this->_generate_related_post_context( $real_post->ID );
+				$related_posts[ $index ]['excerpt'] = html_entity_decode( $this->to_utf8( $this->get_excerpt( $real_post->post_excerpt, $real_post->post_content ) ), ENT_QUOTES, 'UTF-8' );
+				$related_posts[ $index ]['img']     = $this->generate_related_post_image_params( $real_post->ID );
+				$related_posts[ $index ]['context'] = $this->generate_related_post_context( $real_post->ID );
 			}
 		} else {
 			$related_posts = $this->get_for_post_id(
@@ -1190,45 +1304,46 @@ EOT;
 		}
 
 		$response = array(
-			'version' => self::VERSION,
-			'show_thumbnails' => (bool) $options['show_thumbnails'],
-			'show_date' => (bool) $options['show_date'],
-			'show_context' => (bool) $options['show_context'],
-			'layout' => (string) $options['layout'],
-			'headline' => (string) $options['headline'],
-			'items' => array(),
+			'version'         => self::VERSION,
+			'show_thumbnails' => (bool) ( $options['show_thumbnails'] ?? false ),
+			'show_date'       => (bool) ( $options['show_date'] ?? true ),
+			'show_context'    => (bool) ( $options['show_context'] ?? true ),
+			'layout'          => (string) ( $options['layout'] ?? 'grid' ),
+			'headline'        => (string) ( $options['headline'] ?? '' ),
+			'items'           => array(),
 		);
 
-		if ( count( $related_posts ) == $options['size'] )
+		if ( ! empty( $options['size'] ) && count( $related_posts ) === $options['size'] ) {
 			$response['items'] = $related_posts;
+		}
 
-		echo json_encode( $response );
-
-		exit();
+		// @phan-suppress-next-line PhanTypeMismatchArgumentProbablyReal -- It takes null, but its phpdoc only says int.
+		wp_send_json( $response, null, JSON_UNESCAPED_SLASHES );
 	}
 
 	/**
 	 * Returns a UTF-8 encoded array of post information for the given post_id
 	 *
-	 * @param int $post_id
-	 * @param int $position
-	 * @param int $origin The post id that this is related to
+	 * @param int $post_id - the post ID.
+	 * @param int $position - position of the post.
+	 * @param int $origin - The post id that this is related to.
 	 * @uses get_post, get_permalink, remove_query_arg, get_post_format, apply_filters
 	 * @return array
 	 */
 	public function get_related_post_data_for_post( $post_id, $position, $origin ) {
-		$post          = get_post( $post_id );
-		$related_posts = array(
-			'id'       => $post->ID,
-			'url'      => get_permalink( $post->ID ),
-			'url_meta' => array(
+		$post = get_post( $post_id );
+		return array(
+			'id'            => $post->ID,
+			'url'           => get_permalink( $post->ID ),
+			'url_meta'      => array(
 				'origin'   => $origin,
 				'position' => $position,
 			),
-			'title'    => $this->_to_utf8( $this->get_title( $post->post_title, $post->post_content, $post->ID ) ),
-			'date'     => get_the_date( '', $post->ID ),
-			'format'   => get_post_format( $post->ID ),
-			'excerpt'  => html_entity_decode( $this->_to_utf8( $this->_get_excerpt( $post->post_excerpt, $post->post_content ) ), ENT_QUOTES, 'UTF-8' ),
+			'title'         => $this->to_utf8( $this->get_title( $post->post_title, $post->post_content, $post->ID ) ),
+			'author'        => $this->generate_related_post_display_author( $post->ID ),
+			'date'          => get_the_date( '', $post->ID ),
+			'format'        => get_post_format( $post->ID ),
+			'excerpt'       => html_entity_decode( $this->to_utf8( $this->get_excerpt( $post->post_excerpt, $post->post_content ) ), ENT_QUOTES, 'UTF-8' ),
 			/**
 			 * Filters the rel attribute for the Related Posts' links.
 			 *
@@ -1240,23 +1355,28 @@ EOT;
 			 * @param string $link_rel Link rel attribute for Related Posts' link. Default is empty.
 			 * @param int    $post->ID Post ID.
 			 */
-			'rel' => apply_filters( 'jetpack_relatedposts_filter_post_link_rel', '', $post->ID ),
+			'rel'           => apply_filters( 'jetpack_relatedposts_filter_post_link_rel', '', $post->ID ),
 			/**
 			 * Filter the context displayed below each Related Post.
+			 *
+			 * This context is used when rendering the legacy 'widget' version of Related Posts.
+			 * It is not used when rendering the block-based version. See 'block_context' below for that.
 			 *
 			 * @module related-posts
 			 *
 			 * @since 3.0.0
 			 *
-			 * @param string $this->_to_utf8( $this->_generate_related_post_context( $post->ID ) ) Context displayed below each related post.
+			 * @param string $this->to_utf8( $this->generate_related_post_context( $post->ID ) ) Context displayed below each related post.
 			 * @param int $post_id Post ID of the post for which we are retrieving Related Posts.
 			 */
-			'context' => apply_filters(
+			'context'       => apply_filters(
 				'jetpack_relatedposts_filter_post_context',
-				$this->_to_utf8( $this->_generate_related_post_context( $post->ID ) ),
+				$this->to_utf8( $this->generate_related_post_context( $post->ID ) ),
 				$post->ID
 			),
-			'img' => $this->_generate_related_post_image_params( $post->ID ),
+			// The context used when rendering as a Block. No filtering applied.
+			'block_context' => $this->generate_related_post_context_block( $post->ID ),
+			'img'           => $this->generate_related_post_image_params( $post->ID ),
 			/**
 			 * Filter the post css classes added on HTML markup.
 			 *
@@ -1267,15 +1387,12 @@ EOT;
 			 * @param array array() CSS classes added on post HTML markup.
 			 * @param string $post_id Post ID.
 			 */
-			'classes' => apply_filters(
+			'classes'       => apply_filters(
 				'jetpack_relatedposts_filter_post_css_classes',
 				array(),
 				$post->ID
 			),
 		);
-
-		/** This filter is already documented in modules/related-posts/jetpack-related-posts.php */
-		return apply_filters( 'jetpack_relatedposts_returned_results', $related_posts, $post_id );
 	}
 
 	/**
@@ -1308,16 +1425,17 @@ EOT;
 	/**
 	 * Returns a plain text post excerpt for title attribute of links.
 	 *
-	 * @param string $post_excerpt
-	 * @param string $post_content
+	 * @param string $post_excerpt - the post excerpt.
+	 * @param string $post_content - the post content.
 	 * @uses strip_shortcodes, wp_strip_all_tags, wp_trim_words
 	 * @return string
 	 */
-	protected function _get_excerpt( $post_excerpt, $post_content ) {
-		if ( empty( $post_excerpt ) )
+	protected function get_excerpt( $post_excerpt, $post_content ) {
+		if ( empty( $post_excerpt ) ) {
 			$excerpt = $post_content;
-		else
+		} else {
 			$excerpt = $post_excerpt;
+		}
 
 		return wp_trim_words( wp_strip_all_tags( strip_shortcodes( $excerpt ) ), 50, '…' );
 	}
@@ -1326,12 +1444,11 @@ EOT;
 	 * Generates the thumbnail image to be used for the post. Uses the
 	 * image as returned by Jetpack_PostImages::get_image()
 	 *
-	 * @param int $post_id
+	 * @param int $post_id - the post ID.
 	 * @uses self::get_options, apply_filters, Jetpack_PostImages::get_image, Jetpack_PostImages::fit_image_url
 	 * @return string
 	 */
-	protected function _generate_related_post_image_params( $post_id ) {
-		$options = $this->get_options();
+	protected function generate_related_post_image_params( $post_id ) {
 		$image_params = array(
 			'alt_text' => '',
 			'src'      => '',
@@ -1350,16 +1467,19 @@ EOT;
 		 */
 		$thumbnail_size = apply_filters(
 			'jetpack_relatedposts_filter_thumbnail_size',
-			array( 'width' => 350, 'height' => 200 )
+			array(
+				'width'  => 350,
+				'height' => 200,
+			)
 		);
-		if ( !is_array( $thumbnail_size ) ) {
+		if ( ! is_array( $thumbnail_size ) ) {
 			$thumbnail_size = array(
-				'width' => (int)$thumbnail_size,
-				'height' => (int)$thumbnail_size
+				'width'  => (int) $thumbnail_size,
+				'height' => (int) $thumbnail_size,
 			);
 		}
 
-		// Try to get post image
+		// Try to get post image.
 		if ( class_exists( 'Jetpack_PostImages' ) ) {
 			$img_url    = '';
 			$post_image = Jetpack_PostImages::get_image(
@@ -1367,12 +1487,12 @@ EOT;
 				$thumbnail_size
 			);
 
-			if ( is_array($post_image) ) {
+			if ( is_array( $post_image ) ) {
 				$img_url = $post_image['src'];
 			} elseif ( class_exists( 'Jetpack_Media_Summary' ) ) {
 				$media = Jetpack_Media_Summary::get( $post_id );
 
-				if ( is_array($media) && !empty( $media['image'] ) ) {
+				if ( is_array( $media ) && ! empty( $media['image'] ) ) {
 					$img_url = $media['image'];
 				}
 			}
@@ -1383,13 +1503,35 @@ EOT;
 				} else {
 					$image_params['alt_text'] = '';
 				}
-				$image_params['width']  = $thumbnail_size['width'];
-				$image_params['height'] = $thumbnail_size['height'];
-				$image_params['src']    = Jetpack_PostImages::fit_image_url(
+
+				$thumbnail_width  = 0;
+				$thumbnail_height = 0;
+
+				if ( ! empty( $thumbnail_size['width'] ) ) {
+					$thumbnail_width       = $thumbnail_size['width'];
+					$image_params['width'] = $thumbnail_width;
+				}
+
+				if ( ! empty( $thumbnail_size['height'] ) ) {
+					$thumbnail_height       = $thumbnail_size['height'];
+					$image_params['height'] = $thumbnail_height;
+				}
+
+				$image_params['src'] = Jetpack_PostImages::fit_image_url(
 					$img_url,
-					$thumbnail_size['width'],
-					$thumbnail_size['height']
+					$thumbnail_width,
+					$thumbnail_height
 				);
+
+				// Add a srcset to handle zoomed views and high-density screens.
+				$srcset = Jetpack_PostImages::generate_cropped_srcset(
+					$post_image,
+					$thumbnail_width,
+					$thumbnail_height
+				);
+				if ( ! empty( $srcset ) ) {
+					$image_params['srcset'] = $srcset;
+				}
 			}
 		}
 
@@ -1399,12 +1541,12 @@ EOT;
 	/**
 	 * Returns the string UTF-8 encoded
 	 *
-	 * @param string $text
+	 * @param string $text - the text we want to convert.
 	 * @return string
 	 */
-	protected function _to_utf8( $text ) {
-		if ( $this->_convert_charset ) {
-			return iconv( $this->_blog_charset, 'UTF-8', $text );
+	protected function to_utf8( $text ) {
+		if ( $this->convert_charset ) {
+			return iconv( $this->blog_charset, 'UTF-8', $text );
 		} else {
 			return $text;
 		}
@@ -1419,15 +1561,15 @@ EOT;
 	/**
 	 * Workhorse method to return array of related posts matched by Elasticsearch.
 	 *
-	 * @param int $post_id
-	 * @param int $size
-	 * @param array $filters
+	 * @param int   $post_id - the ID of the post.
+	 * @param int   $size - the size of the post.
+	 * @param array $filters - filters.
 	 * @uses wp_remote_post, is_wp_error, get_option, wp_remote_retrieve_body, get_post, add_query_arg, remove_query_arg, get_permalink, get_post_format, apply_filters
 	 * @return array
 	 */
-	protected function _get_related_posts( $post_id, $size, array $filters ) {
-		$hits = $this->_filter_non_public_posts(
-			$this->_get_related_post_ids(
+	protected function get_related_posts( $post_id, $size, array $filters ) {
+		$hits = $this->filter_non_public_posts(
+			$this->get_related_post_ids(
 				$post_id,
 				$size,
 				$filters
@@ -1456,68 +1598,76 @@ EOT;
 	/**
 	 * Get array of related posts matched by Elasticsearch.
 	 *
-	 * @param int $post_id
-	 * @param int $size
-	 * @param array $filters
+	 * @param int   $post_id - the post ID.
+	 * @param int   $size - the size.
+	 * @param array $filters - some filters.
 	 * @uses wp_remote_post, is_wp_error, wp_remote_retrieve_body, get_post_meta, update_post_meta
 	 * @return array
 	 */
-	protected function _get_related_post_ids( $post_id, $size, array $filters ) {
-		$now_ts = time();
+	protected function get_related_post_ids( $post_id, $size, array $filters ) {
+		$transient_name = null;
+		$now_ts         = time();
 		$cache_meta_key = '_jetpack_related_posts_cache';
 
 		$body = array(
 			'size' => (int) $size,
 		);
 
-		if ( !empty( $filters ) )
+		if ( ! empty( $filters ) ) {
 			$body['filter'] = array( 'and' => $filters );
+		}
 
-		// Build cache key
-		$cache_key = md5( serialize( $body ) );
+		// Build cache key.
+		$cache_key = md5( serialize( $body ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- this is used for caching.
 
-		// Load all cached values
+		// Load all cached values.
 		if ( wp_using_ext_object_cache() ) {
 			$transient_name = "{$cache_meta_key}_{$cache_key}_{$post_id}";
-			$cache = get_transient( $transient_name );
+			$cache          = get_transient( $transient_name );
 			if ( false !== $cache ) {
 				return $cache;
 			}
 		} else {
 			$cache = get_post_meta( $post_id, $cache_meta_key, true );
 
-			if ( empty( $cache ) )
+			if ( empty( $cache ) ) {
 				$cache = array();
-
+			}
 
 			// Cache is valid! Return cached value.
-			if ( isset( $cache[ $cache_key ] ) && is_array( $cache[ $cache_key ] ) && $cache[ $cache_key ][ 'expires' ] > $now_ts ) {
-				return $cache[ $cache_key ][ 'payload' ];
+			if ( isset( $cache[ $cache_key ] ) && is_array( $cache[ $cache_key ] ) && $cache[ $cache_key ]['expires'] > $now_ts ) {
+				return $cache[ $cache_key ]['payload'];
 			}
+		}
+
+		$user_agent = '';
+		if ( isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+			$user_agent = strtolower( filter_var( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) );
 		}
 
 		$response = wp_remote_post(
 			"https://public-api.wordpress.com/rest/v1/sites/{$this->get_blog_id()}/posts/$post_id/related/",
 			array(
-				'timeout' => 10,
-				'user-agent' => 'jetpack_related_posts',
-				'sslverify' => true,
-				'body' => $body,
+				'timeout'    => 10,
+				'user-agent' => "jetpack_related_posts, $user_agent",
+				'sslverify'  => true,
+				'body'       => $body,
 			)
 		);
 
-		// Oh no... return nothing don't cache errors.
-		if ( is_wp_error( $response ) ) {
-			if ( isset( $cache[ $cache_key ] ) && is_array( $cache[ $cache_key ] ) )
-				return $cache[ $cache_key ][ 'payload' ]; // return stale
-			else
+		// Oh no... return nothing don't cache errors. Also, don't cache HTTP 409 conflict responses.
+		if ( is_wp_error( $response ) || WP_Http::CONFLICT === wp_remote_retrieve_response_code( $response ) ) {
+			if ( isset( $cache[ $cache_key ] ) && is_array( $cache[ $cache_key ] ) ) {
+				return $cache[ $cache_key ]['payload']; // return stale.
+			} else {
 				return array();
+			}
 		}
 
-		$results = json_decode( wp_remote_retrieve_body( $response ), true );
+		$results       = json_decode( wp_remote_retrieve_body( $response ), true );
 		$related_posts = array();
-		if ( is_array( $results ) && !empty( $results['hits'] ) ) {
-			foreach( $results['hits'] as $hit ) {
+		if ( is_array( $results ) && ! empty( $results['hits'] ) ) {
+			foreach ( $results['hits'] as $hit ) {
 				$related_posts[] = array(
 					'id' => $hit['fields']['post_id'],
 				);
@@ -1526,27 +1676,27 @@ EOT;
 
 		// An empty array might indicate no related posts or that posts
 		// are not yet synced to WordPress.com, so we cache for only 1
-		// minute in this case
+		// minute in this case.
 		if ( empty( $related_posts ) ) {
 			$cache_ttl = 60;
 		} else {
 			$cache_ttl = 12 * HOUR_IN_SECONDS;
 		}
 
-		// Update cache
+		// Update cache.
 		if ( wp_using_ext_object_cache() ) {
 			set_transient( $transient_name, $related_posts, $cache_ttl );
 		} else {
-			// Copy all valid cache values
+			// Copy all valid cache values.
 			$new_cache = array();
 			foreach ( $cache as $k => $v ) {
-				if ( is_array( $v ) && $v[ 'expires' ] > $now_ts ) {
+				if ( is_array( $v ) && $v['expires'] > $now_ts ) {
 					$new_cache[ $k ] = $v;
 				}
 			}
 
-			// Set new cache value
-			$cache_expires = $cache_ttl + $now_ts;
+			// Set new cache value.
+			$cache_expires           = $cache_ttl + $now_ts;
 			$new_cache[ $cache_key ] = array(
 				'expires' => $cache_expires,
 				'payload' => $related_posts,
@@ -1560,20 +1710,36 @@ EOT;
 	/**
 	 * Filter out any hits that are not public anymore.
 	 *
-	 * @param array $related_posts
+	 * @param array $related_posts - the related posts.
 	 * @uses get_post_stati, get_post_status
 	 * @return array
 	 */
-	protected function _filter_non_public_posts( array $related_posts ) {
+	protected function filter_non_public_posts( array $related_posts ) {
 		$public_stati = get_post_stati( array( 'public' => true ) );
 
 		$filtered = array();
 		foreach ( $related_posts as $hit ) {
-			if ( in_array( get_post_status( $hit['id'] ), $public_stati ) ) {
+			if ( in_array( get_post_status( $hit['id'] ), $public_stati, true ) ) {
 				$filtered[] = $hit;
 			}
 		}
 		return $filtered;
+	}
+
+	/**
+	 * Generates the author byline for the related post.
+	 *
+	 * @param int $post_id - the post ID.
+	 * @uses get_post_field, get_the_author_meta
+	 * @return string
+	 */
+	protected function generate_related_post_display_author( $post_id ) {
+		$post_author         = get_post_field( 'post_author', $post_id );
+		$author_display_name = get_the_author_meta( 'display_name', $post_author );
+		if ( ! empty( $author_display_name ) ) {
+			return $author_display_name;
+		}
+		return '';
 	}
 
 	/**
@@ -1583,16 +1749,73 @@ EOT;
 	 *   - First post tag
 	 *   - Number of comments
 	 *
-	 * @param int $post_id
+	 * @param int $post_id - the post ID.
 	 * @uses get_the_category, get_the_terms, get_comments_number, number_format_i18n, __, _n
 	 * @return string
 	 */
-	protected function _generate_related_post_context( $post_id ) {
+	protected function generate_related_post_context_block( $post_id ) {
 		$categories = get_the_category( $post_id );
 		if ( is_array( $categories ) ) {
 			foreach ( $categories as $category ) {
-				if ( 'uncategorized' != $category->slug && '' != trim( $category->name ) ) {
+				if ( $category instanceof WP_Term && 'uncategorized' !== $category->slug && '' !== trim( $category->name ) ) {
+					$cat_link = get_category_link( $category );
+					return array(
+						'text' => trim( $category->name ),
+						'link' => $cat_link,
+					);
+				}
+			}
+		}
+		$tags = get_the_terms( $post_id, 'post_tag' );
+		if ( is_array( $tags ) ) {
+			foreach ( $tags as $tag ) {
+				if ( $tag instanceof WP_Term && '' !== trim( $tag->name ) ) {
+					$tag_link = get_tag_link( $tag );
+					return array(
+						'text' => trim( $tag->name ),
+						'link' => $tag_link,
+					);
+				}
+			}
+		}
+		$comment_count = get_comments_number( $post_id );
+		if ( $comment_count > 0 ) {
+			$comments_string = sprintf(
+				// Translators: amount of comments.
+				_n( 'With %s comment', 'With %s comments', $comment_count, 'jetpack' ),
+				number_format_i18n( $comment_count )
+			);
+			$comments_link = get_comments_link( $post_id );
+			return array(
+				'text' => $comments_string,
+				'link' => $comments_link,
+			);
+		}
+		$fallback_string = __( 'Similar post', 'jetpack' );
+		return array(
+			'text' => $fallback_string,
+			'link' => '',
+		);
+	}
+
+	/**
+	 * Generates a context for the related content (second line in related post output).
+	 * Order of importance:
+	 *   - First category (Not 'Uncategorized')
+	 *   - First post tag
+	 *   - Number of comments
+	 *
+	 * @param int $post_id - the post ID.
+	 * @uses get_the_category, get_the_terms, get_comments_number, number_format_i18n, __, _n
+	 * @return string
+	 */
+	protected function generate_related_post_context( $post_id ) {
+		$categories = get_the_category( $post_id );
+		if ( is_array( $categories ) ) {
+			foreach ( $categories as $category ) {
+				if ( $category instanceof WP_Term && 'uncategorized' !== $category->slug && '' !== trim( $category->name ) ) {
 					$post_cat_context = sprintf(
+						// Translators: The category or tag name.
 						esc_html_x( 'In "%s"', 'in {category/tag name}', 'jetpack' ),
 						$category->name
 					);
@@ -1614,8 +1837,9 @@ EOT;
 		$tags = get_the_terms( $post_id, 'post_tag' );
 		if ( is_array( $tags ) ) {
 			foreach ( $tags as $tag ) {
-				if ( '' != trim( $tag->name ) ) {
+				if ( $tag instanceof WP_Term && '' !== trim( $tag->name ) ) {
 					$post_tag_context = sprintf(
+						// Translators: the category or tag name.
 						_x( 'In "%s"', 'in {category/tag name}', 'jetpack' ),
 						$tag->name
 					);
@@ -1637,7 +1861,8 @@ EOT;
 		$comment_count = get_comments_number( $post_id );
 		if ( $comment_count > 0 ) {
 			return sprintf(
-				_n( 'With 1 comment', 'With %s comments', $comment_count, 'jetpack' ),
+				// Translators: amount of comments.
+				_n( 'With %s comment', 'With %s comments', $comment_count, 'jetpack' ),
 				number_format_i18n( $comment_count )
 			);
 		}
@@ -1648,27 +1873,37 @@ EOT;
 	/**
 	 * Logs clicks for clickthrough analysis and related result tuning.
 	 *
-	 * @return null
+	 * @param int $post_id - the post ID.
+	 * @param int $to_post_id - the to post ID.
+	 * @param int $link_position - the link position.
 	 */
-	protected function _log_click( $post_id, $to_post_id, $link_position ) {
-
+	protected function log_click( $post_id, $to_post_id, $link_position ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 	}
 
 	/**
 	 * Determines if the current post is able to use related posts.
 	 *
-	 * @uses self::get_options, is_admin, is_single, apply_filters
+	 * @since 14.0 Checks for singular instead of single to allow usage on non-posts CPTs in block themes.
+	 * @uses self::get_options, is_admin, is_singular, apply_filters
 	 * @return bool
 	 */
-	protected function _enabled_for_request() {
-		$enabled = is_single()
+	protected function enabled_for_request() {
+		/*
+		 * On block themes, allow usage on any singular view (post, page, CPT).
+		 * On classic themes, only allow usage on single posts by default.
+		 */
+		$enabled_on_singular_views = wp_is_block_theme()
+			? is_singular()
+			: is_single();
+
+		$enabled = $enabled_on_singular_views
 			&& ! is_attachment()
 			&& ! is_admin()
 			&& ! is_embed()
-			&& ( ! $this->_allow_feature_toggle() || $this->get_option( 'enabled' ) );
+			&& ( ! $this->allow_feature_toggle() || $this->get_option( 'enabled' ) );
 
 		/**
-		 * Filter the Enabled value to allow related posts to be shown on pages as well.
+		 * Filter the Enabled value to allow related posts to be selectively enabled/disabled.
 		 *
 		 * @module related-posts
 		 *
@@ -1682,12 +1917,11 @@ EOT;
 	/**
 	 * Adds filters.
 	 *
-	 * @uses self::_enqueue_assets, self::_setup_shortcode, add_filter
-	 * @return null
+	 * @uses self::enqueue_assets, self::setup_shortcode, add_filter
 	 */
-	protected function _action_frontend_init_page() {
-		$this->_enqueue_assets( true, true );
-		$this->_setup_shortcode();
+	protected function action_frontend_init_page() {
+		$this->enqueue_assets( true, true );
+		$this->setup_shortcode();
 
 		add_filter( 'the_content', array( $this, 'filter_add_target_to_dom' ), 40 );
 	}
@@ -1708,10 +1942,12 @@ EOT;
 	/**
 	 * Enqueues assets needed to do async loading of related posts.
 	 *
+	 * @param string $script - the script we're enqueing.
+	 * @param string $style - the style we're enqueing.
+	 *
 	 * @uses wp_enqueue_script, wp_enqueue_style, plugins_url
-	 * @return null
 	 */
-	protected function _enqueue_assets( $script, $style ) {
+	protected function enqueue_assets( $script, $style ) {
 		$dependencies = is_customize_preview() ? array( 'customize-base' ) : array();
 		// Do not enqueue scripts unless they are required.
 		if ( $script && $this->requires_scripts() ) {
@@ -1722,7 +1958,8 @@ EOT;
 					'modules/related-posts/related-posts.js'
 				),
 				$dependencies,
-				self::VERSION
+				self::VERSION,
+				false
 			);
 			$related_posts_js_options = array(
 				/**
@@ -1736,31 +1973,36 @@ EOT;
 			);
 			wp_localize_script( 'jetpack_related-posts', 'related_posts_js_options', $related_posts_js_options );
 		}
-		if ( $style ){
+		if ( $style ) {
 			wp_enqueue_style( 'jetpack_related-posts', plugins_url( 'related-posts.css', __FILE__ ), array(), self::VERSION );
 			wp_style_add_data( 'jetpack_related-posts', 'rtl', 'replace' );
 			add_action( 'amp_post_template_css', array( $this, 'render_amp_reader_mode_css' ) );
 		}
 	}
 
+	/**
+	 * Render AMP's reader mode CSS.
+	 */
 	public function render_amp_reader_mode_css() {
-		echo file_get_contents( plugin_dir_path( __FILE__ ) . 'related-posts.css' );
+		echo file_get_contents( __DIR__ . '/related-posts.css' );  // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- this is loading a CSS file.
 	}
 
 	/**
 	 * Sets up the shortcode processing.
 	 *
 	 * @uses add_filter, add_shortcode
-	 * @return null
 	 */
-	protected function _setup_shortcode() {
+	protected function setup_shortcode() {
 		add_filter( 'the_content', array( $this, 'test_for_shortcode' ), 0 );
 
 		add_shortcode( self::SHORTCODE, array( $this, 'get_client_rendered_html' ) );
 	}
 
-	protected function _allow_feature_toggle() {
-		if ( null === $this->_allow_feature_toggle ) {
+	/**
+	 * Return status of related posts toggle.
+	 */
+	protected function allow_feature_toggle() {
+		if ( null === $this->allow_feature_toggle ) {
 			/**
 			 * Filter the display of the Related Posts toggle in Settings > Reading.
 			 *
@@ -1768,11 +2010,11 @@ EOT;
 			 *
 			 * @since 2.8.0
 			 *
-			 * @param bool false Display a feature toggle. Default to false.
+			 * @param bool $allow_feature_toggle Display a feature toggle. Default to false.
 			 */
-			$this->_allow_feature_toggle = apply_filters( 'jetpack_relatedposts_filter_allow_feature_toggle', false );
+			$this->allow_feature_toggle = apply_filters( 'jetpack_relatedposts_filter_allow_feature_toggle', false );
 		}
-		return $this->_allow_feature_toggle;
+		return $this->allow_feature_toggle;
 	}
 
 	/**
@@ -1788,11 +2030,20 @@ EOT;
 	 *
 	 * @action rest_api_init
 	 * @uses register_rest_field, self::rest_get_related_posts
-	 * @return null
 	 */
 	public function rest_register_related_posts() {
 		/** This filter is already documented in class.json-api-endpoints.php */
 		$post_types = apply_filters( 'rest_api_allowed_post_types', array( 'post', 'page', 'revision' ) );
+
+		/**
+		 * Filter the post types that are allowed to have related posts.
+		 *
+		 * @since 15.3
+		 *
+		 * @param array $post_types The post types that are allowed to have related posts.
+		 */
+		$post_types = apply_filters( 'jetpack_related_posts_rest_api_allowed_post_types', $post_types );
+
 		foreach ( $post_types as $post_type ) {
 			register_rest_field(
 				$post_type,
@@ -1813,42 +2064,73 @@ EOT;
 	 * @since 4.4.0
 	 *
 	 * @param array $object Details of current post.
-	 * @param string $field_name Name of field.
-	 * @param WP_REST_Request $request Current request
 	 *
 	 * @uses self::get_for_post_id
 	 *
 	 * @return array
 	 */
-	public function rest_get_related_posts( $object, $field_name, $request ) {
+	public function rest_get_related_posts( $object ) {
+		if ( ! isset( $object['id'] ) ) {
+			return array();
+		}
+
+		// If the Related Posts option is turned off, don't get the related posts.
+		$options = \Jetpack_Options::get_option( 'relatedposts', array() );
+		if ( empty( $options['enabled'] ) || ! $options['enabled'] ) {
+			return array();
+		}
+
+		// If the current post doesn't contain a Related Posts block, and we're also on an admin page, don't get the related posts.
+		// This will ensure that if the feature is enabled, we can still retrieve Related Posts via the REST API.
+		if ( ! has_block( 'jetpack/related-posts' ) && is_admin() ) {
+			return array();
+		}
+
 		return $this->get_for_post_id( $object['id'], array( 'size' => 6 ) );
 	}
 }
 
-class Jetpack_RelatedPosts_Raw extends Jetpack_RelatedPosts {
-	protected $_query_name;
+/**
+ * The raw related posts class can be used by other plugins or themes
+ * to get related content. This class wraps the existing RelatedPosts
+ * logic thus we never want to add anything to the DOM or do anything
+ * for event hooks. We will also not present any settings for this
+ * class and keep it enabled as calls to this class are done
+ * programmatically.
+ */
+class Jetpack_RelatedPosts_Raw extends Jetpack_RelatedPosts { //phpcs:ignore Generic.Classes.OpeningBraceSameLine.ContentAfterBrace, Generic.Files.OneObjectStructurePerFile.MultipleFound
+
+	/**
+	 * The query name we want to look up.
+	 *
+	 * @var string
+	 */
+	protected $query_name;
 
 	/**
 	 * Allows callers of this class to tag each query with a unique name for tracking purposes.
 	 *
-	 * @param string $name
+	 * @param string $name - the name of the query.
 	 * @return Jetpack_RelatedPosts_Raw
 	 */
 	public function set_query_name( $name ) {
-		$this->_query_name = (string) $name;
+		$this->query_name = (string) $name;
 		return $this;
 	}
 
 	/**
-	 * The raw related posts class can be used by other plugins or themes
-	 * to get related content. This class wraps the existing RelatedPosts
-	 * logic thus we never want to add anything to the DOM or do anything
-	 * for event hooks. We will also not present any settings for this
-	 * class and keep it enabled as calls to this class is done
-	 * programmatically.
+	 * Initialize admin.
 	 */
 	public function action_admin_init() {}
+
+	/**
+	 * Initialize front end.
+	 */
 	public function action_frontend_init() {}
+
+	/**
+	 * Get options.
+	 */
 	public function get_options() {
 		return array(
 			'enabled' => true,
@@ -1858,15 +2140,15 @@ class Jetpack_RelatedPosts_Raw extends Jetpack_RelatedPosts {
 	/**
 	 * Workhorse method to return array of related posts ids matched by Elasticsearch.
 	 *
-	 * @param int $post_id
-	 * @param int $size
-	 * @param array $filters
+	 * @param int   $post_id - the post ID.
+	 * @param int   $size - size of the post.
+	 * @param array $filters - filters we're using.
 	 * @uses wp_remote_post, is_wp_error, wp_remote_retrieve_body
 	 * @return array
 	 */
-	protected function _get_related_posts( $post_id, $size, array $filters ) {
-		$hits = $this->_filter_non_public_posts(
-			$this->_get_related_post_ids(
+	protected function get_related_posts( $post_id, $size, array $filters ) {
+		$hits = $this->filter_non_public_posts(
+			$this->get_related_post_ids(
 				$post_id,
 				$size,
 				$filters

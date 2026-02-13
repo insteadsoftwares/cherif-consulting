@@ -1,8 +1,8 @@
 === Visual CSS Style Editor ===
-Tags: yellow pencil, css, design, google fonts, editor, customize
+Tags: CSS, visual CSS, CSS editor, design, customize, font, animation, yellow pencil, theme
 Requires at least: 4.0
-Tested up to: 5.9
-Stable tag: 5.9
+Tested up to: 6.9
+Stable tag: 6.8
 Contributors: WaspThemes
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -169,6 +169,35 @@ Yes, In the WordPress Dashboard, go to Appearance > YellowPencil Editor. Select 
 
 
 == Changelog ==
+= 7.6.7 =
+- Fixed: a few minor bugs.
+
+= 7.6.5 =
+- Fixed: Security improvements and bug fixes.
+
+= 7.6.4 =
+- Fixed: A minor security bug.
+
+= 7.6.1 =
+- Fixed: a few minor bugs.
+
+= 7.6.0 =
+- Fixed: Issue of "Edit With YellowPencil" button showing up on unrelated pages in WordPress panel.
+
+= 7.5.9 =
+- Fixed: A minor security issue.
+
+= 7.5.8 =
+- Fixed: a few minor PHP bugs.
+
+= 7.5.7 =
+- Fixed: A PHP warning.
+
+= 7.5.6 =
+- Added "align-content" property to Flex options.
+- Improvements: better CSS selectors for the WordPress block editor.
+- improvements to the navigator.
+
 = 7.5.5 =
 - Fixed: A php notice occurred on PHP 8
 

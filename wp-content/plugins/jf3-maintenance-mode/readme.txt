@@ -1,36 +1,38 @@
 === Maintenance Redirect ===
-Contributors: petervandoorn,jfinch3
-Tags: maintenance,503,redirect,developer,coming soon,launch page,under construction
-Requires at least: 4.6
-Tested up to: 5.8
-Requires PHP: 5.2.4
-Stable tag: 1.7
-Text Domain: jf3-maintenance-mode
-License: GPLv2 or later
-License URI: http://www.gnu.org/licenses/gpl-2.0.html
+Contributors:		petervandoorn,jfinch3
+Tags:				maintenance, maintenance mode, redirect, developer, coming soon
+Requires at least:	6.1
+Tested up to:		6.9
+Requires PHP:		7.4
+Stable tag:			2.2.1
+Text Domain:		jf3-maintenance-mode
+License:			GPLv2 or later
+License URI:		http://www.gnu.org/licenses/gpl-2.0.html
+Donate link:		https://paypal.me/fabulosawebdesigns
 
-Allows you to specify a maintenance mode message or HTML page for your site as well as configure settings to allow specific users to bypass the maintenance mode functionality in order to preview the site prior to public launch, etc.
+Display a maintenance mode page and allow invited visitors to bypass the functionality to preview the site.
+
 
 == Description ==
 This plugin is intended primarily for designers / developers that need to allow clients to preview sites before being available to the general public or to temporarily hide your WordPress site while undergoing major updates.
 
 Any logged in user with WordPress administrator privileges will be allowed to view the site regardless of the settings in the plugin. The exact privilege can be set using a filter hook - see FAQs.
 
-The behaviour of this can be enabled or disabled at any time without losing any of settings configured in its settings pane. However, deactivating the plugin is recommended versus having it activated while disabled.
+The behaviour of this plugin can be enabled or disabled at any time without losing any of the settings configured in its settings pane. However, deactivating the plugin is recommended versus having it activated while disabled.
 
 When redirect is enabled it can send 2 different header types. “200 OK” is best used for when the site is under development and “503 Service Temporarily Unavailable” is best for when the site is temporarily taken offline for small amendments. If used for a long period of time, 503 can damage your Google ranking.
 
-A list of IP addresses can be set up to completely bypass maintenance mode. This option is useful when needing to allow a client’s entire office to access the site while in maintenance mode without needing to maintain individual access keys.
+A list of IP addresses can be set up to completely bypass maintenance mode. This option is useful when needing to allow a client’s entire office to access the site while in maintenance mode without needing to maintain individual access keys. See FAQ below about working through a proxy.
 
-Access keys work by creating a key on the user’s computer that will be checked against when maintenance mode is active. When a new key is created, a link to create the access key cookie will be emailed to the email address provided. Access can then be revoked either by disabling or deleting the key.
+Access keys work by creating a cookie on the user’s computer that will be checked for when maintenance mode is active. When a new key is created, a link to create the access key cookie will be emailed to the email address provided. Access can then be revoked either by disabling or deleting the key.
 
 This plugin allows three methods of notifying users that a site is undergoing maintenance:
 
-  1. They can be presented with a message on a page created by information entered into the plugin settings pane.
+  1. They can be presented with a simple message.
 
   2. They can be presented with a custom HMTL page.
 
-  3. They can be redirected to a static page. This static page will need to be uploaded to the server via FTP or some other method. This plugin DOES NOT include any way to upload the static page file.
+  3. They can be redirected to a static HTML page. This static page will need to be uploaded to the server via FTP or some other method. This plugin DOES NOT include any way to upload the static page file. Any URL can be used here, and it doesn't need to be on the same server (so you could redirect back to the client's current site if you're working on a dev site, for example). However, it should NOT be the URL of a WordPress page or post on the same site as this will result in an infinite redirect loop.
 
 
 == Installation ==
@@ -42,6 +44,14 @@ This plugin allows three methods of notifying users that a site is undergoing ma
 
 
 == Frequently Asked Questions ==
+= What does Maintenance Redirect block? =
+
+This plugin is designed to block only the normal display of pages in the web browser. It will not effect any other calls to WordPress, such as the Rest API.
+
+This means that services such as the PayPal and Stripe integrations in WooCommerce, for example, are still able to function for testing WooCommerce stores. 
+
+It also means that all of the usual WordPress REST endpoints are active. If you wish to completely lock down your site's data then you will need to find an additional solution to block those calls.
+
 = How can I bypass the redirect programatically? =
 
 There is a filter which allows you to programatically bypass the redirection block:
@@ -74,10 +84,62 @@ This filter is used to pass a different WordPress capability to check if the log
 	}
 	add_filter( "wpjf3_user_can", "my_wpjf3_user_can" );
 
+= Does this work through a proxy? =
+
+Yes, there is no problem when using access keys. However, using the IP address whitelist is now a little more problematic as, due to an over-zealous security researcher, I have been forced to drop the support for testing the http X-FORWARDED-FOR header which supplies the original IP address rather than the proxy IP address. This is unfortunate as it means that you will have to whitelist the proxy's IP address rather than the end-user's address.
+
+
 == Screenshots ==
-1. Settings
+1. About & Info tab
+2. Header Type tab
+3. Unrestricted IP Addresses tab
+4. Access Keys tab
+5. Maintenance Message tab showing Message only
+6. Maintenance Message tab showing Redirect
+7. Maintenance Message tab showing HTML
 
 == Changelog ==
+= 2.2.1 =
+* Fixed conflict with PublishPress Capabilities plugin's admin notices cleanup function. Thanks to @manni02 for bringing that to my attention.
+
+= 2.2 =
+* Updated minimum requirements for WP (6.1).
+* Added built-in WordPress code editor to the HTML field. Thanks to @maurofon for the idea to do this.
+
+= 2.1.1 =
+* Updated minimum requirements for PHP (7.4).
+* Removed the checking of X-FORWARDED-FOR header to get the IP address for the whitelisting bypass as some over-zealous security researcher says that can be spoofed. Access through a proxy must now be made by whitelisting the proxy IP rather than the end-user's.
+
+= 2.0.1 =
+* Added clarification to readme and on-screen info about the scope of what this plugin blocks (see FAQs)
+
+= 2.0 =
+* Updated minimum requirements for WP (5.1) and PHP (5.6).
+* Updated the UI with tabs for each of the sections.
+* Changed the activation method from a select menu to a toggle switch.
+* Split the HTML and Message storage in the database to separate fields. When the plugin is updated the message text should be copied across, but please do double-check. *I suggest that you make a copy of your message or HTML before updating just in case.*
+* Tweaked the HTML used for the Message option.
+* Added an option to delete all of the plugin's settings and database tables the next time that the plugin is deleted using the Plugins screen. There are caveats - see the About & Options tab in the plugin settings page for more info.
+* Added responsive styling for the IP addresses and Access Keys tables to better display on mobile phone screens.
+* Tidied up some of the on-screen information.
+* Added an about section with a link to "buy me a coffee" :-)
+* Additional minor code tweaks
+
+= 1.8.3 =
+* Fixed sprintf() PHP warning.
+
+= 1.8.2 =
+* Added plugin status to the admin bar.
+* Fixed bug where body text was being output twice.
+
+= 1.8.1 =
+* Fixed Update Settings button not working.
+
+= 1.8 =
+* Added button to copy full URL of an Access Key link to the clipboard.
+* You can now click on your IP or Class C address to add it to the unrestricted IP addresses field.
+* General hardening of translated text escaping.
+
 = 1.7 =
 * Added links to plugin screen and the dashboard notification to go to the Settings page.
 * Added information to the Site Health screen.
@@ -121,4 +183,4 @@ This filter is used to pass a different WordPress capability to check if the log
 * First release. No Changes Yet.
 
 == Upgrade Notice ==
-Now translatable!
+New UI with tabs and an activation toggle switch. Internal settings storage changed, so please make a copy of your message or HTML before updating just in case.

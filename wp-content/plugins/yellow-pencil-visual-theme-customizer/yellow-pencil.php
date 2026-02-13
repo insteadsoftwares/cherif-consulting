@@ -3,7 +3,7 @@
 Plugin Name: YellowPencil
 Plugin URI: https://yellowpencil.waspthemes.com
 Description: The most powerful visual CSS editor for WordPress. Customize any theme and page visually without coding.
-Version: 7.5.5
+Version: 7.6.7
 Author: WaspThemes
 Author URI: https://yellowpencil.waspthemes.com
 */
@@ -66,7 +66,7 @@ define('YP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('YP_PLUGIN_URL', plugin_dir_url(__FILE__));
 
 // Define
-define('YP_VERSION', "7.5.5");
+define('YP_VERSION', "7.6.7");
 
 // Admin Settings Page
 include(YP_PLUGIN_DIR . 'admin/settings.php');
@@ -121,7 +121,7 @@ function wyp_yellow_penci_bar() {
 
             <a data-toggle='tooltipTopBottom' data-placement='bottom' title='Review Changes <span class=\"wyp-s-shortcut\">(C)</span>' class='wyp-button-manage'></a>
 
-            <a target='_blank' data-href='".$liveLink."' data-toggle='tooltipTopBottom' data-placement='bottom' title='Live Preview' class='wyp-button-live'></a>
+            <a target='_blank' data-href='".esc_url($liveLink)."' data-toggle='tooltipTopBottom' data-placement='bottom' title='Live Preview' class='wyp-button-live'></a>
 
             <div class='wyp-clear'></div>
 
@@ -931,12 +931,14 @@ function wyp_getting_last_post_title() {
 /* Clean protocol from URL
 /* ---------------------------------------------------- */
 function wyp_urlencode($v) {
-    $v = explode("://", urldecode($v));
-    if(isset($v[1])){
-      return urlencode($v[1]);
-    }else{
-      return urlencode($v);
+    $u = urldecode($v);
+    $y = explode("://", $u);
+
+    if(isset($y[1])){
+        return urlencode($y[1]);
     }
+    
+    return urlencode($u);
 }
 
 
@@ -963,7 +965,17 @@ function wyp_enqueue_admin_pages($hook) {
 
     // Post pages.
     if ('post.php' == $hook || 'post-new.php' == $hook) {
+        global $post, $pagenow;
         wp_enqueue_script('yellow-pencil-admin', plugins_url('admin/js/admin-general.js?wypver='.YP_VERSION.'', __FILE__), 'jquery', '1.0', TRUE);
+
+        if(isset($post)){
+            $post_type_obj = get_post_type_object($post->post_type);
+            $current_page_data = array(
+                'is_post_type_public' => $post_type_obj->public,
+            );
+
+            wp_localize_script('yellow-pencil-admin', 'wypCurrentPageData', $current_page_data);
+        }
     }
 
     // Yellow Pencil WordPress Admin Page. // loading ace editor
@@ -1206,7 +1218,7 @@ function wyp_get_css($r = false) {
     $get_post_meta   = '';
 
     global $wp_query;
-    if (isset($wp_query->queried_object)) {
+    if (isset($wp_query->queried_object->ID)) {
         $id = @$wp_query->queried_object->ID;
     } else {
         $id = null;
@@ -2087,6 +2099,10 @@ function wyp_create_custom_css($data) {
 
     // get the upload directory and make a test.txt file
     $filename = $uploads_dir . 'custom-' . $rev . '.css';
+    
+    if($data === NULL){
+        $data = "";
+    }
 
     if (!$wp_filesystem->put_contents($filename, $data, FS_CHMOD_FILE)) {
         echo 'Yellow Pencil: There was an error creating the custom.css file, please use "Dynamic Inline CSS" option.';
@@ -2447,7 +2463,7 @@ function wyp_page_name(){
     if (isset($_GET['wyp_page_id'])) {
 
         // The id.
-        $id = $_GET['wyp_page_id'];
+        $id = wp_strip_all_tags($_GET['wyp_page_id']);
 
         if($id == "lostpassword"){
             return 'Lost Password Page';
@@ -2527,7 +2543,7 @@ function wyp_get_page_ids(){
         $page_id = intval($_GET['page_id']);
     } elseif (isset($_GET['post']) && empty($_GET['post']) == false && is_admin() == true) {
         $page_id = intval($_GET['post']);
-    } elseif (isset($wp_query->queried_object)) {
+    } elseif (isset($wp_query->queried_object->ID)) {
         $page_id = @$wp_query->queried_object->ID;
     }
 
@@ -2710,7 +2726,7 @@ function wyp_body_class($classes) {
 /* ---------------------------------------------------- */
 function wyp_customize_type_frame() {
 
-    add_submenu_page(null, "Customizing Type", "Customizing Type", 'edit_theme_options', 'yellow-pencil-customize-type', 'wyp_customizing_type_frame');
+    add_submenu_page("wyp-welcome-screen", "Customizing Type", "Customizing Type", 'edit_theme_options', 'yellow-pencil-customize-type', 'wyp_customizing_type_frame');
 
 }
 
@@ -2980,7 +2996,7 @@ add_action('wp_enqueue_scripts', 'wyp_register_scripts');
 /* ---------------------------------------------------- */
 function wyp_yellow_pencil_editor() {
 
-    add_submenu_page(null, "YellowPencil Editor", "YellowPencil Editor", 'edit_theme_options', 'yellow-pencil-editor', 'wyp_editor_func');
+    add_submenu_page("wyp-welcome-screen", "YellowPencil Editor", "YellowPencil Editor", 'edit_theme_options', 'yellow-pencil-editor', 'wyp_editor_func');
 
 }
 
