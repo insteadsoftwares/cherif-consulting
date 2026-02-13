@@ -20,12 +20,12 @@ class Wincher_Client extends OAuth_Client {
 	/**
 	 * The option's key.
 	 */
-	const TOKEN_OPTION = 'wincher_tokens';
+	public const TOKEN_OPTION = 'wincher_tokens';
 
 	/**
 	 * Name of the temporary PKCE cookie.
 	 */
-	const PKCE_COOKIE_NAME = 'yoast_wincher_pkce';
+	public const PKCE_TRANSIENT_NAME = 'yoast_wincher_pkce';
 
 	/**
 	 * The WP_Remote_Handler instance.
@@ -42,11 +42,7 @@ class Wincher_Client extends OAuth_Client {
 	 *
 	 * @throws Empty_Property_Exception Exception thrown if a token property is empty.
 	 */
-	public function __construct(
-		Options_Helper $options_helper,
-		WP_Remote_Handler $wp_remote_handler
-	) {
-
+	public function __construct( Options_Helper $options_helper, WP_Remote_Handler $wp_remote_handler ) {
 		$provider = new Wincher_PKCE_Provider(
 			[
 				'clientId'                => 'yoast',
@@ -86,10 +82,9 @@ class Wincher_Client extends OAuth_Client {
 
 		$pkce_code = $this->provider->getPkceCode();
 
-		// Store a session cookie with the PKCE code that we need in order to
+		// Store a transient value with the PKCE code that we need in order to
 		// exchange the returned code for a token after authorization.
-		$secure = ! empty( $_SERVER['HTTPS'] );
-		\setcookie( self::PKCE_COOKIE_NAME, $pkce_code, 0, '/', '', $secure, true );
+		\set_transient( self::PKCE_TRANSIENT_NAME, $pkce_code, \DAY_IN_SECONDS );
 
 		return $url;
 	}
@@ -104,7 +99,7 @@ class Wincher_Client extends OAuth_Client {
 	 * @throws Authentication_Failed_Exception Exception thrown if authentication has failed.
 	 */
 	public function request_tokens( $code ) {
-		$pkce_code = ! empty( $_COOKIE[ self::PKCE_COOKIE_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_COOKIE[ self::PKCE_COOKIE_NAME ] ) ) : null;
+		$pkce_code = \get_transient( self::PKCE_TRANSIENT_NAME );
 		if ( $pkce_code ) {
 			$this->provider->setPkceCode( $pkce_code );
 		}

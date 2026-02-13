@@ -34,10 +34,10 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 					'Weight',
 					array(
 						'300' => 'Light'.' 300',
-						'400' => 'normal'.' 400',
-						'500' => 'Semi-Bold'.' 500',
+						'400' => 'Regular'.' 400',
+						'500' => 'Medium'.' 500',
 						'600' => 'Bold'.' 600',
-						'700' => 'Extra-Bold'.' 700'
+						'700' => 'Extra'.' 700'
 					),
 					"",
 					'Sets how thick or thin characters in text should be displayed.'
@@ -126,8 +126,8 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 					'Text Shadow',
 					array(
 						'none' => 'none',
-						'rgba(0, 0, 0, 0.3) 0px 1px 1px' => 'Basic Shadow',
-						'rgb(255, 255, 255) 1px 1px 0px, rgb(170, 170, 170) 2px 2px 0px' => 'Shadow Multiple',
+						'rgba(0, 0, 0, 0.3) 0px 1px 1px' => 'Basic',
+						'rgb(255, 255, 255) 1px 1px 0px, rgb(170, 170, 170) 2px 2px 0px' => 'Multiple',
 						'rgb(255, 0, 0) -1px 0px 0px, rgb(0, 255, 255) 1px 0px 0px' => 'Anaglyph',
 						'rgb(255, 255, 255) 0px 1px 1px, rgb(0, 0, 0) 0px -1px 1px' => 'Emboss',
 						'rgb(255, 255, 255) 0px 0px 2px, rgb(255, 255, 255) 0px 0px 4px, rgb(255, 255, 255) 0px 0px 6px, rgb(255, 119, 255) 0px 0px 8px, rgb(255, 0, 255) 0px 0px 12px, rgb(255, 0, 255) 0px 0px 16px, rgb(255, 0, 255) 0px 0px 20px, rgb(255, 0, 255) 0px 0px 24px' => 'Neon',
@@ -1624,8 +1624,8 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 						'Justify Content',
 						array(
 							'normal' => 'normal',
-							'flex-start' => 'flex-start',
-							'flex-end' => 'flex-end',
+							'flex-start' => 'start',
+							'flex-end' => 'end',
 							'center' => 'center',
 							'space-between' => 'space-between',
 							'space-around' => 'space-around',
@@ -1641,14 +1641,30 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 							'normal' => 'normal',
 							'stretch' => 'stretch',
 							'center' => 'center',
-							'flex-start' => 'flex-start',
-							'flex-end' => 'flex-end',
+							'flex-start' => 'start',
+							'flex-end' => 'end',
 							'baseline' => 'baseline',
 						),
 						"",
 						'Specifies the default alignment for items inside the flexible container.'
 					)."
 					</div>
+
+					".wyp_get_select_markup(
+						'align-content',
+						'Align Content',
+						array(
+							'normal' => 'normal',
+							'stretch' => 'stretch',
+							'center' => 'center',
+							'flex-start' => 'start',
+							'flex-end' => 'end',
+							'space-between' => 'space-between',
+							'space-around' => 'space-around',
+						),
+						"",
+						'Specifies the default alignment for items inside the flexible container.'
+					)."
 
 					".wyp_get_radio_markup(
 						'flex-wrap',
@@ -1682,8 +1698,8 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 							'auto' => 'auto',
 							'stretch' => 'stretch',
 							'center' => 'center',
-							'flex-start' => 'flex-start',
-							'flex-end' => 'flex-end',
+							'flex-start' => 'start',
+							'flex-end' => 'end',
 							'baseline' => 'baseline',
 						),
 						"",
@@ -1714,8 +1730,8 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 							'normal' => 'normal',
 							'stretch' => 'stretch',
 							'center' => 'center',
-							'flex-start' => 'flex-start',
-							'flex-end' => 'flex-end',
+							'flex-start' => 'start',
+							'flex-end' => 'end',
 							'space-between' => 'space-between',
 							'space-around' => 'space-around',
 						),
@@ -1728,8 +1744,8 @@ echo "<form autocomplete='off' spellcheck='false' autocorrect='off' autocapitali
 						'Justify',
 						array(
 							'normal' => 'normal',
-							'flex-start' => 'flex-start',
-							'flex-end' => 'flex-end',
+							'flex-start' => 'start',
+							'flex-end' => 'end',
 							'center' => 'center',
 							'space-between' => 'space-between',
 							'space-around' => 'space-around',

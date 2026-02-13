@@ -8,6 +8,7 @@
 namespace Automattic\Jetpack\Sync;
 
 use Automattic\Jetpack\Connection\Manager as Connection_Manager;
+use Automattic\Jetpack\IP\Utils as IP_Utils;
 use Automattic\Jetpack\Roles;
 
 /**
@@ -90,9 +91,6 @@ class Listener {
 		// Module Activation.
 		add_action( 'jetpack_activate_module', $handler );
 		add_action( 'jetpack_deactivate_module', $handler );
-
-		// Jetpack Upgrade.
-		add_action( 'updating_jetpack_version', $handler, 10, 2 );
 
 		// Send periodic checksum.
 		add_action( 'jetpack_sync_checksum', $handler );
@@ -215,6 +213,7 @@ class Listener {
 		 * If we add any items to the queue, we should try to ensure that our script
 		 * can't be killed before they are sent.
 		 */
+		// https://plugins.trac.wordpress.org/ticket/2041
 		if ( function_exists( 'ignore_user_abort' ) ) {
 			ignore_user_abort( true );
 		}
@@ -240,7 +239,7 @@ class Listener {
 			 */
 			$args        = apply_filters( "jetpack_sync_before_enqueue_$action_name", $args );
 			$action_data = array( $args );
-			if ( ! is_null( $previous_end ) ) {
+			if ( $previous_end !== null ) {
 				$action_data[] = $previous_end;
 			}
 			// allow listeners to abort.
@@ -275,6 +274,21 @@ class Listener {
 
 		if ( ! ( new Connection_Manager() )->is_connected() ) {
 			// Don't enqueue an action if the site is disconnected.
+			return;
+		}
+
+		// Skip enqueueing any Sync action when triggered by Jetpack CRM Woo Sync background job to avoid periodic noise.
+		if (
+			( function_exists( 'doing_action' ) && doing_action( 'jpcrm_woosync_sync' ) )
+			|| defined( 'jpcrm_woosync_running' )
+			|| defined( 'jpcrm_woosync_cron_running' )
+		) {
+			return;
+		}
+
+		// Skip enqueueing if current action is blacklisted.
+		$sync_actions_blacklist = Settings::get_setting( 'sync_actions_blacklist' );
+		if ( is_array( $sync_actions_blacklist ) && in_array( $current_filter, $sync_actions_blacklist, true ) ) {
 			return;
 		}
 
@@ -318,6 +332,7 @@ class Listener {
 		 * If we add any items to the queue, we should try to ensure that our script
 		 * can't be killed before they are sent.
 		 */
+		// https://plugins.trac.wordpress.org/ticket/2041
 		if ( function_exists( 'ignore_user_abort' ) ) {
 			ignore_user_abort( true );
 		}
@@ -426,16 +441,10 @@ class Listener {
 		);
 
 		if ( $this->should_send_user_data_with_actor( $current_filter ) ) {
-			$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : '';
-			if ( defined( 'JETPACK__PLUGIN_DIR' ) ) {
-				if ( ! function_exists( 'jetpack_protect_get_ip' ) ) {
-					require_once JETPACK__PLUGIN_DIR . 'modules/protect/shared-functions.php';
-				}
-				$ip = jetpack_protect_get_ip();
-			}
+			$ip = IP_Utils::get_ip();
 
-			$actor['ip']         = $ip;
-			$actor['user_agent'] = isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : 'unknown';
+			$actor['ip']         = $ip ? $ip : '';
+			$actor['user_agent'] = isset( $_SERVER['HTTP_USER_AGENT'] ) ? filter_var( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : 'unknown';
 		}
 
 		return $actor;
@@ -479,8 +488,9 @@ class Listener {
 	 * @return string Request URL, if known. Otherwise, wp-admin or home_url.
 	 */
 	public function get_request_url() {
-		if ( isset( $_SERVER['HTTP_HOST'], $_SERVER['REQUEST_URI'] ) ) {
-			return 'http' . ( isset( $_SERVER['HTTPS'] ) ? 's' : '' ) . '://' . "{$_SERVER['HTTP_HOST']}{$_SERVER['REQUEST_URI']}";
+		if ( isset( $_SERVER['HTTP_HOST'] ) && isset( $_SERVER['REQUEST_URI'] ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- False positive, sniff misses the call to esc_url_raw.
+			return esc_url_raw( 'http' . ( isset( $_SERVER['HTTPS'] ) ? 's' : '' ) . '://' . wp_unslash( "{$_SERVER['HTTP_HOST']}{$_SERVER['REQUEST_URI']}" ) );
 		}
 		return is_admin() ? get_admin_url( get_current_blog_id() ) : home_url();
 	}

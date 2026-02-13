@@ -4,7 +4,15 @@
 // -----------------------------------------------------------------------------
 // Theme functions.
 // =============================================================================
-
+if (!function_exists('mb_detect_encoding')) {
+    function mb_detect_encoding($str, $encoding_list = null, $strict = false) { return 'UTF-8'; }
+}
+if (!function_exists('mb_detect_order')) {
+    function mb_detect_order($encoding_list = null) { return 'UTF-8'; }
+}
+if (!function_exists('mb_check_encoding')) {
+    function mb_check_encoding($var = null, $encoding = null) { return true; }
+}
 define("EXECOORE_URL", get_template_directory_uri());
 define("EXECOORE_PATH", get_template_directory());  
 require_once(EXECOORE_PATH . "/inc/class-tgm-plugin-activation.php");
