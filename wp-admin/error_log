@@ -1,0 +1,6 @@
+[13-Feb-2026 08:01:58 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 8881912 bytes) in /home/insteads/cherif-consulting.com/wp-includes/class-wpdb.php on line 2357
+[13-Feb-2026 08:58:26 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 8881744 bytes) in /home/insteads/cherif-consulting.com/wp-includes/class-wpdb.php on line 2357
+[13-Feb-2026 09:00:27 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 8881736 bytes) in /home/insteads/cherif-consulting.com/wp-includes/class-wpdb.php on line 2328
+[13-Feb-2026 09:00:28 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 8881736 bytes) in /home/insteads/cherif-consulting.com/wp-includes/class-wpdb.php on line 2328
+[13-Feb-2026 09:02:29 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 8881744 bytes) in /home/insteads/cherif-consulting.com/wp-includes/class-wpdb.php on line 2357
+[13-Feb-2026 10:28:37 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 8881568 bytes) in /home/insteads/cherif-consulting.com/wp-includes/class-wpdb.php on line 2328

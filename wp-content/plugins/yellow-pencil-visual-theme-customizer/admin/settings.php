@@ -122,9 +122,7 @@ function wyp_welcome_screen_content(){
 
 			<h3>Community</h3>
 			<ul>
-				<li><a href="https://www.facebook.com/groups/YellowPencils/" target="_blank">Facebook Community</a></li>
-				<li><a href="https://www.youtube.com/channel/UCKGdPyfmphEdBWPXR91GnYQ" target="_blank">youtube Channel</a></li>
-				<li><a href="https://waspthemes.ticksy.com/" target="_blank">Support Forum</a></li>
+				<li><a href="https://yellowpencil.waspthemes.com/contact/" target="_blank">Customer Support</a></li>
 			</ul>
 
 		</div>
@@ -306,13 +304,7 @@ function wyp_admin_footer () {
 
 	// if YellowPencil page
 	if($is_yellow_pencil_screen){
-
-		if(defined('WTFV')){
-			echo 'Enjoyed <strong>YellowPencil</strong>? Please leave us a <a target="_blank" href="https://codecanyon.net/downloads">&#9733;&#9733;&#9733;&#9733;&#9733;</a> rating. We really appreciate your support!';
-		}else{
-			echo 'Enjoyed <strong>YellowPencil</strong>? Please leave us a <a target="_blank" href="https://wordpress.org/support/plugin/yellow-pencil-visual-theme-customizer/reviews/?filter=5#new-post">&#9733;&#9733;&#9733;&#9733;&#9733;</a> rating. We really appreciate your support';
-		}
-
+		echo 'Enjoyed <strong>YellowPencil</strong>? Please leave us a <a target="_blank" href="https://wordpress.org/support/plugin/yellow-pencil-visual-theme-customizer/reviews/?filter=5#new-post">&#9733;&#9733;&#9733;&#9733;&#9733;</a> rating. We really appreciate your support';
 	}
 
 }
@@ -412,13 +404,19 @@ function wyp_options_controller() {
 					// Purchase Code
 					$code = sanitize_key($_GET['purchase_code']);
 
-					// Adds Product code
-					if(!update_option("yp_purchase_code",$code)){
-						add_option("yp_purchase_code",$code);
-					}
+					if(strlen($code) === 36 || strlen($code) === 32) {
 
-					// Redirect
-					wp_safe_redirect(admin_url( 'admin.php?page=yellow-pencil-license&wyp-activated=1' ));
+						// Adds Product code
+						if(!update_option("yp_purchase_code",$code)){
+							add_option("yp_purchase_code",$code);
+						}
+
+						// Redirect
+						wp_safe_redirect(admin_url( 'admin.php?page=yellow-pencil-license&wyp-activated=1' ));
+
+					}else{
+						wp_safe_redirect(admin_url( 'admin.php?page=yellow-pencil-license' ));
+					}
 					exit;
 
 				}elseif(defined('WTFV') == false){
@@ -1118,7 +1116,7 @@ function wyp_option_func() {
                 	$isActive = false;
 
                 	// Button Text
-                	if(isset($_GET['purchase_code']) || $purchase_code){
+                	if ((isset($_GET['purchase_code']) && is_string($_GET['purchase_code']) && (strlen($_GET['purchase_code']) == 36 || strlen($_GET['purchase_code']) == 32)) || (is_string($purchase_code) && (strlen($purchase_code) == 36 || strlen($purchase_code) == 32))) {
 
                 		// Disable license nonce
                 		$wyp_disable_license_nonce = wp_create_nonce('wyp_disable_license_nonce');
@@ -1135,7 +1133,7 @@ function wyp_option_func() {
 
                 		$isActive = true;
                 		$activate_btn = "Unlink License";
-                		$aclink = '<a class="wyp-disable-license" data-site="'.$siteURL["host"].'" data-code="'.$pcode.'" data-href="'.admin_url('admin.php?page=yellow-pencil-license&wyp-disable-license=true&_wpnonce='.$wyp_disable_license_nonce).'">';
+                		$aclink = '<a class="wyp-disable-license" data-site="'.esc_attr($siteURL["host"]).'" data-code="'.esc_attr($pcode).'" data-href="'.admin_url('admin.php?page=yellow-pencil-license&wyp-disable-license=true&_wpnonce='.$wyp_disable_license_nonce).'">';
 
                 	}else{
 
