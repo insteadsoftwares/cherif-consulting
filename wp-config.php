@@ -86,7 +86,8 @@ $table_prefix = 'wp8o_';
  * @link https://wordpress.org/support/article/debugging-in-wordpress/
  */
 define( 'WP_DEBUG', false );
-
+define('WP_MEMORY_LIMIT', '512M');
+define('WP_MAX_MEMORY_LIMIT', '512M');
 define( 'WP_AUTO_UPDATE_CORE', 'minor' );
 
 /* Add any custom values between this line and the "stop editing" line. */
